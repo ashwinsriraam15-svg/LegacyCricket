@@ -2,7 +2,7 @@
 
 ## Current runtime
 
-LegacyCricket is the Unreal composition point. Its private dependency CricketSimulation is a separate runtime module with only Core as a public dependency for platform and module support. The scorer has no world, tick, actor, asset, network, clock or random source. There is no live match controller yet. Tests instantiate FMatch directly.
+LegacyCricket is the Unreal composition point. Its private dependency CricketSimulation is a separate runtime module with only Core as a public dependency for platform and module support. The scorer has no world, tick, actor, asset, network, clock or random source. Mission 002 adds an in-memory match runner. The statistical outcome provider owns its random state.
 
 FMatch owns two FInnings values and a phase. Apply accepts a resolved FDelivery by value and returns success. Read innings by const reference or copy a match for a branch. Configure a positive 16-bit over count per side. Zero disables scoring. Use one writer per match. References into that match reflect subsequent changes.
 
@@ -12,17 +12,35 @@ FMatch owns two FInnings values and a phase. Apply accepts a resolved FDelivery 
 | Wide | Additional wides | 1 + Runs to wides | No |
 | NoBall | Bat credit | Runs to bat and 1 no-ball | No |
 
+For legal balls and no-balls, ECredit::Bye or LegBye redirects Runs to that extras category. A no-ball penalty is still charged to the bowler. Boundary is explicit in FDecision, distinguishing four completed runs from a boundary.
+
 The caller adjudicates the call and awarded runs, including boundary allowances and stopping completed runs at victory. A wide boundary uses Runs = 4. No-ball and wide are mutually exclusive. A winning automatic penalty suppresses subsequent play. The scorer rejects unknown enums, negative runs, incompatible dismissals, score overflow, a wicket after winning runs and deliveries after closure. It does not judge physical plausibility.
 
-Batter slots start at 1 and 2. Replace the dismissed pre-delivery slot with the next number, or 0 at ten down. Swap ends for odd Runs, then swap again on the sixth legal ball. This assumes ordinary completed runs and no change of ends beyond their parity. An incomplete run with crossing requires explicit end information in a later schema. Terminal slots are bookkeeping, not instructions to send another player out.
+Batter slots start at 1 and 2. Replace the dismissed pre-delivery slot with the next number, or 0 at ten down. Swap ends for odd Runs, reverse that choice for an additional crossing on an incomplete run-out attempt, then swap again on the sixth legal ball. Terminal slots are bookkeeping. The card leaves an unused batter as did not bat when the innings ends on a wicket.
 
 Bowled, caught and LBW require a legal dot. Stumped accepts a legal dot or a wide without additional runs. Either batter can be run out in the supported model. Ten wickets or the legal-ball limit starts the chase or closes it. A higher reply ends play immediately. Equal scores at closure produce a tie.
 
 Scope references for the initial subset include [MCC Law 17](https://www.lords.org/getattachment/MCC/All-Laws/2nd-Edition-of-the-2017-code-2019.pdf?lang=en-US#page=27) and [MCC Laws 21 and 22](https://www.lords.org/getmedia/fb835f83-68ae-4e44-b874-c8fe616163cb/BI-LANGUAL-MCC-LAWS-2022-ENGLISH-AND-KANNADA-AT-A-GLANCE-FOR-MCC-ACUK.pdf#page=120). Pin a reviewed edition and competition conditions before claiming format compliance.
 
+## Scorebook and statistical simulation
+
+FFixture captures ordered squads, XI keys, roles, options, seed, pitch, innings length and quota. Team zero bats first. FScorebook validates and copies the setup. Its two cards map persistent player keys to figures. The batting order maps one-based scorer slots to those keys. Before an attempt, Promote moves a reserve from the unused portion of the XI to the next slot, preserving the relative order of everyone else. A wicket immediately activates the next batter if play continues.
+
+CanBowl locks an over on its first attempt, including a wide. At a new over it excludes the previous bowler and checks that the remaining quota fits alternating over slots. Record checks the decision and free hit, normalizes a winning automatic penalty, then calls FMatch::Apply. Card updates use awarded score differences. The event stores identities before play, the accepted decision, run categories, dismissal, innings snapshot and phase. BallNumber is the next one-based legal position and repeats for extras. Sequence is unique across both innings.
+
+RunMatch pulls one FDecision at a time through IOutcomeSource. FStatisticalAI uses a 32-bit integer stream, match phase, matchup, pitch and chase pressure. For repeat simulation supply the original fixture and construct a fresh provider with its Seed. For replay pass the same fixture and ordered events to Replay. It rebuilds in a temporary book and checks every event before replacing state. Prefixes are valid. This detects inconsistent projections but does not authenticate input or persist the log.
+
+## Ground presentation
+
+The saved map contains ACricketGround and a player start. AGroundMode selects AGroundHUD and no controllable pawn. The venue builds grouped static mesh instances at BeginPlay. The ground is authored at the world origin, X along the wicket axis, Z up, in centimetres. Wicket anchors live at the two bowling creases. The actor owns a pool of 22 ACricketFigure actors, the spectator camera and a match timer.
+
+FSpectator wraps the scorebook and seeded provider. Prepare reserves a single decision to expose the next bowler. Advance commits exactly that decision and prepares the next lineup. Camera cuts, HUD drawing and pausing consume no randomness. Changes of ends rotate the field and camera by 180 degrees. At full time, the last participants remain visible. The event history provides recent tokens and the card supplies individual figures. No motion is inferred from the score.
+
+Mission 004 should separate public intent from adjudication. Generate a physical play from intent, supply timed samples to the presentation layer and commit its adjudicated FDecision once. Preserve deterministic fixtures and the statistical provider as a regression reference.
+
 ## Proposed composition
 
-MatchServices.h defines abstract boundaries in the game module. FTactics, FIntent and FPlay are forward declarations. Adapters and dispatch remain future work. Split adapters into additional Unreal modules when they acquire independent implementations and build requirements.
+MatchServices.h defines abstract boundaries in the game module. FIntent carries delivery and shot plans and risk. IPlayTimeline reserves callbacks for trajectory, fielding, player actions, camera cues and reactions including celebrations. Payloads, dispatch, physics and animation remain future work. FTactics and FPlay are forward declarations.
 
 | Boundary | Owner and contract |
 |---|---|

@@ -9,13 +9,17 @@ enum class ECall { Legal, Wide, NoBall };
 enum class EDismissal { None, Bowled, Caught, LBW, Stumped, RunOutStriker, RunOutPartner };
 enum class EPhase { FirstInnings, Chase, Defended, Chased, Tie };
 
-// Resolved outcome. Runs excludes the automatic extra and is charged to
-// the bat except on wides. Run-out identities refer to pre-ball positions.
+enum class ECredit { Bat, Bye, LegBye };
+// Runs excludes the automatic extra. Wides override default Bat credit.
+// Run-out identities refer to pre-ball positions.
 struct FDelivery
 {
     ECall Call = ECall::Legal;
     int Runs = 0;
     EDismissal Wicket = EDismissal::None;
+    ECredit Credit = ECredit::Bat;
+    bool Crossed = false; // Additional crossing on an unfinished run-out attempt
+    bool operator==(const FDelivery&) const = default;
 };
 
 struct FInnings
@@ -28,7 +32,9 @@ struct FInnings
     int Striker = 1;
     int Partner = 2;
 
-    std::int64_t Total() const { return BatRuns + Wides + NoBalls; }
+    std::int64_t Byes = 0, LegByes = 0;
+    bool operator==(const FInnings&) const = default;
+    std::int64_t Total() const { return BatRuns + Wides + NoBalls + Byes + LegByes; }
     int Overs() const { return LegalBalls / 6; }
     int BallsInOver() const { return LegalBalls % 6; }
 };

@@ -1,0 +1,56 @@
+#pragma once
+#include "Scorebook.h"
+
+namespace Legacy::Cricket
+{
+inline FFixture Fiction(unsigned Seed = 1)
+{
+    FFixture F;
+    F.MatchId = 2000 + Seed;
+    F.Seed = Seed;
+    F.Pitch = static_cast<EPitch>(Seed % 3);
+    const char* Names[] = {"Ari Vale","Remy Pine","Dev Crest","Kit Alder","Leo Gale","Kai Moss",
+        "Ray Flint","Tavi Lake","Miro Dell","Sam Briar","Asa Dune","Ivo Reed",
+        "Jem Ash","Teo Ford","Lex Snow","Ravi Wren","Nico Bay","Zev Thorn",
+        "Rian Bell","Cal Finch","Rio Oaks","Jai Clay","Eli Cove","Finn Day"};
+    for (int I = 0; I < 2; ++I)
+    {
+        auto& T = F.Teams[I];
+        T.Id = I+1;
+        T.Name = I ? "Ember Owls" : "Harbour Kites";
+        T.Keeper = 100*T.Id + 2;
+        T.Captain = 100*T.Id + 4;
+        for (int N = 1; N <= 12; ++N)
+        {
+            FProfile P;
+            P.Id = 100*T.Id + N;
+            P.Name = Names[12*I+N-1];
+            P.Primary = N == 2 ? ERole::Keeper : N < 6 ? ERole::Batter :
+                N < 8 ? ERole::AllRounder : ERole::Bowler;
+            P.Secondary = N < 6 ? ERole::Batter : ERole::AllRounder;
+            P.LeftHanded = N%3 == I;
+            P.LeftArm = (N+I)%4 == 0;
+            P.Keeping = N == 2 ? 84 : 0;
+            P.Captaincy = N == 4 ? 82 : 40;
+            P.Technique = P.Timing = 90-4*N+I;
+            P.VsSpin = 83-3*N;
+            P.VsPace = 88-4*N;
+            P.Power = 54+(N*7+I)%32;
+            P.Aggression = 49+(N*11+I*7)%30;
+            P.Running = 72-N;
+            P.Stamina = 70+N;
+            if (N >= 6)
+            {
+                P.Style = (N+I)%3 == 0 ? EStyle::Spin : EStyle::Pace;
+                P.Accuracy = 52+2*N;
+                P.Pace = P.Spin = 60+N;
+                P.Variations = 48+2*N;
+                if (N <= 11) T.Options.push_back(P.Id);
+            }
+            T.Squad.push_back(P);
+            if (N <= 11) T.Order.push_back(P.Id);
+        }
+    }
+    return F;
+}
+}

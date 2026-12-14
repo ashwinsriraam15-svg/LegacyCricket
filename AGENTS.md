@@ -26,13 +26,17 @@ $Project = (Resolve-Path .\LegacyCricket.uproject).Path
 & "$Engine\Build\BatchFiles\Build.bat" LegacyCricketEditor Win64 Development "-Project=$Project" -WaitMutex -NoHotReloadFromIDE
 if ($LASTEXITCODE) { throw "Build failed" }
 $Report = Join-Path $PWD ("Saved\Tests-" + [guid]::NewGuid())
-& "$Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $Project -unattended -nop4 -nosound -NullRHI -nosplash -NoLiveCoding -ExecCmds="Automation RunTests LegacyCricket.Scoring" -TestExit="Automation Test Queue Empty" "-ReportExportPath=$Report" -stdout
+& "$Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $Project -unattended -nop4 -nosound -NullRHI -nosplash -NoLiveCoding -ExecCmds="Automation RunTests LegacyCricket." -TestExit="Automation Test Queue Empty" "-ReportExportPath=$Report" -stdout
 if ($LASTEXITCODE) { throw "Editor failed" }
 $Results = Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
 $Results.tests | Select-Object fullTestPath,state
-if ($Results.tests.Count -lt 4 -or ($Results.tests | Where-Object { $_.state -ne "Success" })) { throw "Incomplete or failed suite" }
+if ($Results.tests.Count -lt 10 -or ($Results.tests | Where-Object { $_.state -ne "Success" })) { throw "Incomplete or failed suite" }
 git diff --check
 git status --short
 ```
 
 Inspect discovery and individual outcomes. A zero exit code alone is insufficient. Report exact targets, errors, warnings, skipped tests, changed files and remaining limits. Distinguish proposals, interfaces, compiled code and tested behavior.
+
+Read Docs/Mission002.md before changing scoring or AI. Route lineup-aware outcomes through FScorebook::Record. Keep the four Genesis tests and the scorebook suite. Autonomous100 regenerates Saved/Scorebook/Sample.md and Batch.csv. Compare the batch after model changes and document version changes. Check Config for automatic Unreal startup writes and preserve any pre-existing user edits.
+
+Read Docs/Mission003.md before changing the ground. Preserve Content/Maps/L_CricketGround.umap. The creation script is for a missing level only. Keep cameras and controls independent of outcome generation. Inspect rendered frames after presentation changes. Headless tests cannot establish graphics quality or frame rate.

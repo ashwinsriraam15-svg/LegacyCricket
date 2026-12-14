@@ -11,7 +11,7 @@ public class LegacyCricket : ModuleRules
 	
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput" });
 
-		PrivateDependencyModuleNames.Add("CricketSimulation");
+		PrivateDependencyModuleNames.AddRange(new[] { "CricketSimulation", "Slate" });
 
 		// Uncomment if you are using Slate UI
 		// PrivateDependencyModuleNames.AddRange(new string[] { "Slate", "SlateCore" });

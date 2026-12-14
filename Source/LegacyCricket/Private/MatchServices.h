@@ -1,12 +1,31 @@
 #pragma once
 
-#include "CricketMatch.h"
+#include "Scorebook.h"
 
 namespace Legacy::Cricket
 {
 // Planned adapters. All references are borrowed only for the call.
 struct FTactics;
-struct FIntent;
+struct FIntent
+{
+    EDeliveryPlan Delivery;
+    EShotPlan Shot;
+    int Risk;
+};
+struct FTrajectory;
+struct FFieldingEvent;
+struct FPlayerAction;
+struct FCameraEvent;
+struct FReaction;
+struct IPlayTimeline
+{
+    virtual ~IPlayTimeline() = default;
+    virtual void Flight(const FTrajectory&) = 0;
+    virtual void Fielding(const FFieldingEvent&) = 0;
+    virtual void Action(const FPlayerAction&) = 0;
+    virtual void Camera(const FCameraEvent&) = 0;
+    virtual void React(const FReaction&) = 0;
+};
 struct FPlay;
 
 struct IManagement

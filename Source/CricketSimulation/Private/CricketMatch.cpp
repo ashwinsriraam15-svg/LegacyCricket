@@ -11,6 +11,10 @@ static bool IsSupported(FDelivery Ball)
     {
         return false;
     }
+    if (Ball.Credit != ECredit::Bat && (Ball.Call == ECall::Wide || Ball.Runs == 0 ||
+        (Ball.Credit != ECredit::Bye && Ball.Credit != ECredit::LegBye))) return false;
+    if (Ball.Crossed && Ball.Wicket != EDismissal::RunOutStriker &&
+        Ball.Wicket != EDismissal::RunOutPartner) return false;
     switch (Ball.Wicket)
     {
     case EDismissal::None:
@@ -46,8 +50,7 @@ bool FMatch::Apply(FDelivery Ball)
     // The automatic penalty can end the match before any subsequent play.
     if (Chasing && Extra && Score.Total() == Opening.Total())
     {
-        Ball.Runs = 0;
-        Ball.Wicket = EDismissal::None;
+        Ball = {Ball.Call};
     }
     const std::int64_t Added = static_cast<std::int64_t>(Ball.Runs) + Extra;
     if (Score.Total() > std::numeric_limits<std::int64_t>::max() - Added ||
@@ -62,7 +65,9 @@ bool FMatch::Apply(FDelivery Ball)
     }
     else
     {
-        Score.BatRuns += Ball.Runs;
+        if (Ball.Credit == ECredit::Bye) Score.Byes += Ball.Runs;
+        else if (Ball.Credit == ECredit::LegBye) Score.LegByes += Ball.Runs;
+        else Score.BatRuns += Ball.Runs;
         Score.NoBalls += Extra;
     }
 
@@ -72,7 +77,7 @@ bool FMatch::Apply(FDelivery Ball)
         int& Out = Ball.Wicket == EDismissal::RunOutPartner ? Score.Partner : Score.Striker;
         Out = Score.Wickets == 10 ? 0 : Score.Wickets + 2;
     }
-    if (Ball.Runs % 2)
+    if ((Ball.Runs % 2 != 0) != Ball.Crossed)
     {
         std::swap(Score.Striker, Score.Partner);
     }
