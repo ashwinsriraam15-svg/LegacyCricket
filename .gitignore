@@ -1,0 +1,30 @@
+# Unreal Engine generated files
+/Binaries/
+/DerivedDataCache/
+/Intermediate/
+/Saved/
+/.vs/
+
+# Visual Studio generated files
+*.sln
+*.suo
+*.VC.db
+*.VC.opendb
+
+# Python temporary files
+.venv/
+__pycache__/
+*.pyc
+
+# Private credentials
+.env
+.env.local
+
+# Reference footage
+/References/*.slnx
+*.slnx
+# Reference footage
+/References/
+
+# Visual Studio solution files
+*.slnx
