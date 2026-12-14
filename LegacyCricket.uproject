@@ -5,6 +5,11 @@
 	"Description": "",
 	"Modules": [
 		{
+			"Name": "CricketSimulation",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		},
+		{
 			"Name": "LegacyCricket",
 			"Type": "Runtime",
 			"LoadingPhase": "Default"
