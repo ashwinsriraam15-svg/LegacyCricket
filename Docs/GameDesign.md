@@ -35,3 +35,7 @@ Mission 004 introduces a separate L_FirstBall delivery lab. Watch a procedural r
 Mission 003 presents the fictional Harbour Kites and Ember Owls in a runtime stadium. The spectator controls time and seven views. The ribbon labels statistical simulation. Player positions change at event boundaries. Bowling actions, ball flight, live tactical intervention and replay cinematics remain future work.
 
 Two AI teams must finish unaided, explain every score change, replay identically from recorded inputs and accept a legal between-ball tactical change. A second run with unchanged commands and a different camera must yield the same scorecard. The camera comparison remains a future acceptance test.
+
+## Live Ball prototype
+
+L_LiveBall follows two fictional XIs for up to three overs each. The spectator watches a physical run-up, shot decision and field response. Provisional running progress stays separate from the official total. A review stops the fixture and identifies the missing rule. Replay covers the current delivery to the viewing point. Manager keys queue a bowling preference, promotion or field preset for the next applicable setup. Unattended play uses the captain's legal selection. See [Mission 005](Mission005.md) for controls and known limitations. L_CricketGround remains the statistical T20 and L_FirstBall the isolated delivery lab.

@@ -30,7 +30,7 @@ $Report = Join-Path $PWD ("Saved\Tests-" + [guid]::NewGuid())
 if ($LASTEXITCODE) { throw "Editor failed" }
 $Results = Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
 $Results.tests | Select-Object fullTestPath,state
-if ($Results.tests.Count -lt 13 -or ($Results.tests | Where-Object { $_.state -ne "Success" })) { throw "Incomplete or failed suite" }
+if ($Results.tests.Count -lt 17 -or ($Results.tests | Where-Object { $_.state -ne "Success" })) { throw "Incomplete or failed suite" }
 git diff --check
 git status --short
 ```
@@ -42,3 +42,5 @@ Read Docs/Mission002.md before changing scoring or AI. Route lineup-aware outcom
 Read Docs/Mission003.md before changing the ground. Preserve Content/Maps/L_CricketGround.umap. The creation script is for a missing level only. Keep cameras and controls independent of outcome generation. Inspect rendered frames after presentation changes. Headless tests cannot establish graphics quality or frame rate.
 
 Read Docs/Mission004.md before changing physical play. Preserve L_FirstBall as an isolated physical lab. Never sample the statistical outcome provider for physical deliveries. Use centimetres, seconds, kilograms and radians in the solver. Advance only on fixed steps. Leave unsupported outcomes unscored and keep replay read-only. Inspect Saved/FirstBall/Batch.csv and compare results at 30, 60 and 144 Hz input intervals.
+
+Read Docs/Mission005.md before changing live play. Preserve L_LiveBall and both earlier maps. Keep the fast provider out of FLiveBall. Verify physical continuity, match the recorded identities and publish through Commit once at dead ball. Stop and label unsupported events. Check Saved/LiveBall/Batch.csv and the unattended 100-match regression. Treat captures as local evidence. Benchmark independently of frame export.

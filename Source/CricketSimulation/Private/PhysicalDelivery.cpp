@@ -52,9 +52,9 @@ bool FDeliveryLab::HitsWicket(Vec A,Vec B,double Radius)
 }
 
 bool FDeliveryLab::Strike(FBallState& B,Vec Old,const FBatPose& Before,const FBatPose& Bat,
-    const FBallSpec& Spec,EResponse Shot)
+    const FBallSpec& Spec,EResponse Shot,EContact* Edge,bool Left)
 {
-    if (Shot != EResponse::Block && Shot != EResponse::Drive) return false;
+    if (Shot == EResponse::Waiting || Shot == EResponse::Leave) return false;
     // Relative sweep against the moving blade in bat coordinates.
     const Vec A = Before.Rotation().UnrotateVector(Old-Before.Blade());
     const Vec D = Bat.Rotation().UnrotateVector(B.P-Bat.Blade()) - A;
@@ -81,10 +81,23 @@ bool FDeliveryLab::Strike(FBallState& B,Vec Old,const FBatPose& Before,const FBa
     const Vec Local = A+D*Enter;
     const Vec SurfaceV = (Bat.Blade()-Before.Blade()+Bat.Rotation().RotateVector(Local)
         - Before.Rotation().RotateVector(Local))/Dt;
+    if (Edge)
+    {
+        *Edge = std::abs(Local.Z)>28 ? EContact::Top :
+            std::abs(Local.Y)>5.4 ? ((Local.Y>0)!=Left ? EContact::Inside : EContact::Outside) :
+            std::abs(Local.Z)>18 ? EContact::Mistimed : EContact::Middle;
+        // Rounded shoulder and edges redirect the impulse according to impact location.
+        if (std::abs(Normal.X)>.9)
+        {
+            Normal.Y = std::copysign(std::max(0.,std::abs(Local.Y)-5.4)/Spec.Radius,Local.Y);
+            Normal.Z = std::copysign(std::max(0.,std::abs(Local.Z)-28.)/Spec.Radius,Local.Z);
+            Normal.Normalize();
+        }
+    }
     const Vec N = Bat.Rotation().RotateVector(Normal);
     const double Approach = Vec::DotProduct(B.V-SurfaceV,N);
     if (Approach>=0) return false;
-    const double Rest = (Shot==EResponse::Drive ? .56 : .12)*(1-.4*Unit(std::abs(Local.Z)/31));
+    const double Rest = (Shot==EResponse::Block ? .12 : .56)*(1-.4*Unit(std::abs(Local.Z)/31));
     B.V -= N*((1+Rest)*Approach);
     B.P = Old+(B.P-Old)*Enter+B.V*((1-Enter)*Dt);
     B.Rolling = false;
@@ -105,6 +118,7 @@ FPlan FPlan::From(const FProfile& Bowler,const FProfile& Batter,unsigned Trial)
     P.Technique = Batter.Technique;
     P.Timing = Batter.Timing;
     P.Aggression = Batter.Aggression;
+    P.Power = Batter.Power;
     P.Seed = Trial;
     return P;
 }
@@ -139,6 +153,8 @@ void FDeliveryLab::Reset(const FPlan& Input)
     const double Rise = Surface+Config.Spec.Radius-I.Height+.5*Config.Spec.Gravity*Time*Time;
     Initial = Vec(Distance,(TargetY-OriginY)*Distance/(End+824),Rise).GetSafeNormal()*Speed;
     DecisionAt = .105 + (100-Config.Technique)*.0011;
+    Offset = Face = Swing = 0;
+    if (Config.LiveField) DecisionAt += .035 + Noise()*.025;
     Tape.clear();
     Tape.reserve(8000);
     Tape.emplace_back();
@@ -190,8 +206,29 @@ void FDeliveryLab::Respond(FSample& F)
         SwingAt = F.Age + (845-B.P.X)/B.V.X*1.055 + Noise()*(.065-.00053*Config.Timing);
         F.Response = std::abs(Aim)>24 ? EResponse::Leave :
             Estimate<360+Config.Aggression*2 ? EResponse::Drive : EResponse::Block;
+        if (Config.LiveField)
+        {
+            // Estimate from one observed position and velocity, never from the later tape.
+            const double Speed = Kmh(B.V.Size());
+            const double Uncertainty = (.30+(100-Config.Technique)*.012)*Speed/120;
+            const double Intent = Config.Aggression+Config.Pressure;
+            const double Side = Config.Batting.Left ? -1 : 1;
+            const double Read = Aim*Side;
+            if (std::abs(Aim)>48+Intent*.19) F.Response = EResponse::Leave;
+            else if (Estimate>380+Intent*3.1 || Speed>145) F.Response = EResponse::Block;
+            else if (Intent+Noise()*22>78 && Estimate<510) F.Response = EResponse::Loft;
+            else if (Read<-12) F.Response = EResponse::Cover;
+            else if (Read>12) F.Response = EResponse::OnDrive;
+            else F.Response = EResponse::Drive;
+            Offset = Noise()*Uncertainty*12;
+            Aim = std::clamp(Aim,-40.,40.) + Offset;
+            SwingAt += Noise()*(.012+.00045*(100-Config.Timing))*Speed/120;
+            Face = Noise()*.16*Uncertainty + Side*(F.Response==EResponse::Cover ? .42 :
+                F.Response==EResponse::OnDrive ? -.35 : 0.);
+            Swing = Noise()*Uncertainty*.13;
+        }
     }
-    const bool Drive = F.Response==EResponse::Drive;
+    const bool Drive = F.Response==EResponse::Drive || F.Response>=EResponse::Cover;
     const bool Shot = Drive || F.Response==EResponse::Block;
     const double Move = Shot ? Ease((F.Age-DecisionAt)/.16) : 0;
     F.Foot = Move*Config.Batting.Trigger*(Drive ? 1.4 : .65);
@@ -203,6 +240,19 @@ void FDeliveryLab::Respond(FSample& F)
     F.Bat.Grip = Vec(870-24*Move,Sign*9*(1-Move)+Aim*Move,
         101 + Lift*9 - Move*15 + (Drive ? 28*Ease(T/Config.Batting.Follow) : 0));
     F.Bat.Angle = Shot ? Angle : -Lift;
+    if (Config.LiveField && Shot)
+    {
+        F.Foot += Move*Offset*.5;
+        F.Bat.Grip.X += Offset*Move*.5;
+        F.Bat.Grip.Z += Move*Offset*.55;
+        F.Bat.Face = Face*Move;
+        if (Drive)
+        {
+            const double Arc = (.72+.006*Config.Power);
+            F.Bat.Angle = -Lift + (Lift+1.18)*Ease((T*Arc+.096)/.19)
+                + Move*(Swing+(F.Response==EResponse::Loft ? .28 : -.12));
+        }
+    }
     if (F.Response==EResponse::Leave)
     {
         const double Away = Ease((F.Age-DecisionAt)/.18);
@@ -216,6 +266,24 @@ void FDeliveryLab::Respond(FSample& F)
         F.Bat.Angle *= 1-Recover;
         F.Foot *= 1-Recover;
     }
+}
+
+FSample FDeliveryLab::FollowThrough(double Seconds) const
+{
+    auto F=Now();
+    if (Seconds<=F.Time || F.Response==EResponse::Waiting) return At(Seconds);
+    F.Age+=Seconds-F.Time;
+    F.Time=Seconds;
+    FDeliveryLab PoseOnly;
+    PoseOnly.Config=Config;
+    PoseOnly.DecisionAt=DecisionAt;
+    PoseOnly.SwingAt=SwingAt;
+    PoseOnly.Aim=Aim;
+    PoseOnly.Swing=Swing;
+    PoseOnly.Face=Face;
+    PoseOnly.Offset=Offset;
+    PoseOnly.Respond(F);
+    return F;
 }
 
 void FDeliveryLab::Travel(FSample& F,const FSample& Prev)
@@ -257,8 +325,10 @@ void FDeliveryLab::Travel(FSample& F,const FSample& Prev)
     if (!F.Hit && !F.Miss && B.P.X>700)
     {
         F.Stage = EStage::Attempt;
-        if (Strike(B,Old,Prev.Bat,F.Bat,S,F.Response))
+        EContact Edge = EContact::None;
+        if (Strike(B,Old,Prev.Bat,F.Bat,S,F.Response,Config.LiveField ? &Edge : nullptr,Config.Batting.Left))
         {
+            F.Edge = Edge;
             F.Hit = true;
             F.ContactAge = F.Age;
             F.Stage = EStage::Contact;

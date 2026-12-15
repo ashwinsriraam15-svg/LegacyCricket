@@ -53,4 +53,17 @@ inline FFixture Fiction(unsigned Seed = 1)
     }
     return F;
 }
+
+inline FFixture LiveFixture(int Seed)
+{
+    auto Setup=Fiction(Seed);
+    Setup.Overs=3;
+    Setup.Quota=1;
+    for (auto& Team : Setup.Teams) for (auto& P : Team.Squad)
+    {
+        P.Catching=32+(P.Id*17+Seed)%61;
+        P.Fielding=37+(P.Id*19+Seed)%56;
+    }
+    return Setup;
+}
 }

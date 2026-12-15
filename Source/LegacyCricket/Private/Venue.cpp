@@ -309,9 +309,9 @@ AActionRig::AActionRig()
     SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Rig")));
 }
 
-void AActionRig::Build(bool Batter,int Id)
+void AActionRig::Build(bool Batter,int Id,bool Swap)
 {
-    const uint32 Kit = Batter ? Blue : Red, Trim = Batter ? Gold : White, Skin = 0xAB6941;
+    const uint32 Kit = Batter!=Swap ? Blue : Red, Trim = Batter!=Swap ? Gold : White, Skin = 0xAB6941;
     Torso = Part<USceneComponent>(GetRootComponent());
     FParts M(Torso);
     M.Oval(V(0,0,94),V(34,40,29),Navy);
@@ -322,7 +322,7 @@ void AActionRig::Build(bool Batter,int Id)
     M.Oval(V(4,0,168),V(24,23,30),Skin);
     M.Oval(V(2,0,177),V(30,29,20),Kit);
     M.Oval(V(14,0,174),V(25,29,3),Kit);
-    M.Label(V(-16,0,129),180,FString::FromInt(Id%100),18);
+    Badge=M.Label(V(-16,0,129),180,FString::FromInt(Id%100),18);
     for (int S : {-1,1})
     {
         M.Oval(V(15,S*4,169),V(2,3,2),Navy);
@@ -404,10 +404,55 @@ void AActionRig::Animate(const Physical::FSample& F,const Physical::FPlan& Plan,
         const V Hip = World(V(0,S*11,92));
         V Foot = Batter ? V(907-S*Side*(25+F.Foot),Side*27-S*10,8+5*sin(PI*Stroke)) :
             World(V(Cycle*39-Wind*64,S*14,0));
+        if (Plan.LiveField && !Batter && S==Side)
+            Foot.X=FMath::Lerp(Foot.X,-906+Plan.FootError,FMath::Max(0.,1-std::abs(F.Age)*9));
         if (!Batter) Foot.Z = 8+std::max(0.,S*sin(Phase))*Motion*34;
         const V Knee = (Hip+Foot)*.5+Facing.RotateVector(V(9+(.6*std::max(0.,Foot.Z-8)),0,0));
         Bone(3,Hip,Knee,44);
         Bone(4,Foot,Knee,44);
         Joints[J+5]->SetWorldLocationAndRotation(Foot,Facing);
+    }
+}
+
+void AActionRig::FieldPose(V P,V Direction,double Pace,double Time,V Ball,bool Holding,bool Cheer)
+{
+    Direction.Z=0;
+    const FRotator R=Direction.Rotation();
+    const double Run=FMath::Min(1.,Pace/620);
+    const double Near=Blade ? 0. : FMath::SmoothStep(0.,125.,215-(Ball-P).Size2D());
+    const double Crouch=Near*FMath::Clamp(112-Ball.Z,0.,64.);
+    const auto World=[&](V L){return P+R.RotateVector(L);};
+    Torso->SetWorldLocationAndRotation(World(V(Crouch*.38,0,-Crouch)),R);
+    for (int I=0; I<2; ++I)
+    {
+        const int J=I*6;
+        const double S=I ? 1. : -1.;
+        const double Phase=Time*13.5;
+        const double Step=S*Run*cos(Phase);
+        const auto Bone=[&](int Index,V A,V B,double Rest)
+        {
+            const V D=B-A;
+            Joints[J+Index]->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(D).ToQuat(),
+                (A+B)*.5,V(1,1,D.Size()/Rest)));
+        };
+        const V Hip=World(V(Crouch*.38,S*11,92-Crouch));
+        const V Foot=World(V(43*Step,14*S,8+Run*std::max(0.,S*sin(Phase))*36));
+        const V Knee=(Hip+Foot)*.5+R.RotateVector(V(10+.5*Crouch+.45*(Foot.Z-8),0,0));
+        Bone(3,Hip,Knee,44);
+        Bone(4,Foot,Knee,44);
+        Joints[J+5]->SetWorldLocationAndRotation(Foot,R);
+        const V Shoulder=World(V(Crouch*.38,21*S,143-Crouch));
+        V Hand=World(V(16-39*Step,29*S,90+Run*24-Crouch));
+        if (Cheer && !Holding) Hand=World(V(6,43*S,202));
+        else if (Near>0)
+        {
+            const V Goal=Ball+R.RotateVector(V(-3,7*S,0));
+            Hand=FMath::Lerp(Hand,Shoulder+(Goal-Shoulder).GetClampedToMaxSize(80.),Holding ? 1. : Near);
+        }
+        const V Elbow=(Shoulder+Hand)*.5+R.RotateVector(V(-15,S*10,-7));
+        Bone(0,Shoulder,Elbow,33);
+        Bone(1,Elbow,Hand,33);
+        Joints[J+2]->SetWorldLocationAndRotation(Hand,R);
+        if (Blade && I) Blade->SetWorldLocationAndRotation(Hand,R.Quaternion()*FQuat(V(0,1,0),.25+Run*.72));
     }
 }

@@ -35,7 +35,9 @@ public:
     UPROPERTY() TObjectPtr<USceneComponent> Torso;
     UPROPERTY() TObjectPtr<USceneComponent> Blade;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Joints;
-    void Build(bool Batter,int Number);
+    UPROPERTY() TObjectPtr<UTextRenderComponent> Badge;
+    void Build(bool Batter,int Number,bool Swap=false);
+    void FieldPose(FVector P,FVector Direction,double Pace,double Time,FVector Ball,bool Holding,bool Cheer);
     void Animate(const Legacy::Cricket::Physical::FSample& Frame,
         const Legacy::Cricket::Physical::FPlan& Plan,bool Batter);
 };

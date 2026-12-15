@@ -76,3 +76,9 @@ A private host validates manager identity, team authority, sequence and cutoff. 
 ## Performance and quality
 
 Target 1920x1080 at 60 FPS with a 16.67 ms frame budget. Profile game thread, render thread and GPU separately in packaged builds. Record hardware, settings, median, p95, p99 and hitches during a full stadium over and replay. Scale crowd detail, shadows and camera effects first. Keep physics steps and scoring identical across presets. Use headless regression runs for rules and separate rendered tests for contact alignment and frame pacing.
+
+## Physical match adapter
+
+[Mission 005](Mission005.md) adds a separate ALiveGround → FLiveBall → FScorebook path. The headless solver prepares one bounded recording from registered players, roster order, current score and optional pending instructions. Decisions use observations available at that simulation step. FDeliveryLab owns release and impact. FLiveBall owns the subsequent ball, possession, runs, dismissals and reset. Units remain centimetres and seconds. Release and flight integrate at 480 Hz, field frames at 120 Hz and assignment updates at 15 Hz.
+
+Only a resolved dead ball may enter FScorebook through Commit. A failed preparation invalidates publication. Review preserves the previous official score. The renderer reads the current recording and poses pooled segments. Only the forward playback clock may request publication. Replay seeks within the current recording, with the official scoreboard retained. Do not persist the procedural rig as a source of truth. Future skeletal animation must consume the same physical positions and contact times.
