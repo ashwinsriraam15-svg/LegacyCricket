@@ -1,4 +1,4 @@
-#include "CricketGround.h"
+#include "FirstBall.h"
 
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/TextRenderComponent.h"
@@ -287,4 +287,127 @@ void ACricketFigure::AssignRole(int Slot)
     BatGrip->SetVisibility(Slot == 0 || Slot == 1,true);
     BallGrip->SetVisibility(Slot == 2,true);
     Pads->SetVisibility(Slot == 0 || Slot == 1 || Slot == 3,true);
+}
+
+// Physical laboratory figures use the same material palette as the statistical XIs.
+ADeliveryBall::ADeliveryBall()
+{
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Centre")));
+    Flight = CreateDefaultSubobject<UBallFlightComponent>(TEXT("Flight"));
+}
+
+void ADeliveryBall::BuildShell()
+{
+    FParts Shell(GetRootComponent());
+    const double Diameter = Flight->RadiusCm*2;
+    Shell.Oval(V(0),V(Diameter),0xBF1435);
+    Shell.Add(V(0),V(Diameter+.05,Diameter+.05,.24),White,FRotator::ZeroRotator,2);
+}
+
+AActionRig::AActionRig()
+{
+    SetRootComponent(CreateDefaultSubobject<USceneComponent>(TEXT("Rig")));
+}
+
+void AActionRig::Build(bool Batter,int Id)
+{
+    const uint32 Kit = Batter ? Blue : Red, Trim = Batter ? Gold : White, Skin = 0xAB6941;
+    Torso = Part<USceneComponent>(GetRootComponent());
+    FParts M(Torso);
+    M.Oval(V(0,0,94),V(34,40,29),Navy);
+    M.Oval(V(1,0,121),V(33,45,66),Kit);
+    M.Oval(V(1,0,143),V(32,54,25),Kit);
+    M.Link(V(1,0,149),V(1,0,161),17,Skin);
+    M.Link(V(1,0,150),V(1,0,154),21,Trim);
+    M.Oval(V(4,0,168),V(24,23,30),Skin);
+    M.Oval(V(2,0,177),V(30,29,20),Kit);
+    M.Oval(V(14,0,174),V(25,29,3),Kit);
+    M.Label(V(-16,0,129),180,FString::FromInt(Id%100),18);
+    for (int S : {-1,1})
+    {
+        M.Oval(V(15,S*4,169),V(2,3,2),Navy);
+        if (Batter)
+        {
+            M.Link(V(6,S*13,174),V(17,S*11,158),1.4,Navy);
+            M.Link(V(17,S*11,158),V(18,0,158),1.2,Navy);
+            M.Link(V(14,S*12,164),V(19,0,164),1.2,Navy);
+        }
+        // Upper arm, forearm, hand, thigh, shin and shoe.
+        for (int J=0; J<6; ++J)
+        {
+            auto* Joint = Part<USceneComponent>(GetRootComponent());
+            Joints.Add(Joint);
+            FParts Bone(Joint);
+            if (J==0) { Bone.Oval(V(0),V(16,16,42),Kit); Bone.Link(V(0,0,8),V(0,0,12),15,Trim); }
+            if (J==1) Bone.Oval(V(0),V(12,12,42),Skin);
+            if (J==2) Bone.Oval(V(0),Batter ? V(16,15,18) : V(10,10,14),Batter ? White : Skin);
+            if (J==3) Bone.Oval(V(0),V(21,21,59),Navy);
+            if (J==4)
+            {
+                Bone.Oval(V(0),V(15,15,57),Navy);
+                if (Batter) Bone.Oval(V(7,0,-2),V(16,19,56),White);
+            }
+            if (J==5) Bone.Oval(V(6,0,0),V(30,15,13),White);
+        }
+    }
+    if (Batter)
+    {
+        Blade = Part<USceneComponent>(GetRootComponent());
+        FParts Bat(Blade);
+        Bat.Link(V(0,0,9),V(0,0,-26),3.6,Navy);
+        Bat.Add(V(0,0,-54),V(6,10.8,62),0xF8D59B);
+        Bat.Add(V(0,0,-40),V(6.2,11,19),Blue);
+        Bat.Add(V(0,0,-53),V(6.2,11,3),Gold);
+    }
+}
+
+void AActionRig::Animate(const Physical::FSample& F,const Physical::FPlan& Plan,bool Batter)
+{
+    const double Side = (Batter ? Plan.Batting.Left : Plan.Bowling.Left) ? -1 : 1;
+    const double Return = FMath::SmoothStep(1.2,1.55,F.Age)*(1-FMath::SmoothStep(3.45,3.8,F.Age));
+    const double Wind = FMath::SmoothStep(-.56,-.25,F.Age)*(1-FMath::SmoothStep(.22,.63,F.Age));
+    const double Travel = F.Bowler.X+842;
+    const double Phase = Travel*2*PI/Plan.Bowling.Stride;
+    const double Motion = FMath::SmoothStep(.5,.78,F.Time)*(1-FMath::SmoothStep(.55,.82,F.Age)+Return);
+    const double Trigger = FMath::SmoothStep(-.32,-.12,F.Age);
+    const double Stroke = FMath::SmoothStep(.12,.47,F.Age);
+    const FRotator Facing(0,Batter ? Side*(113+22*Stroke) : Return*180,0);
+    const V Origin = Batter ? V(899-F.Foot*.9,Side*27,1-5*Trigger) : F.Bowler;
+    const auto World = [&](V Local){return Origin+Facing.RotateVector(Local);};
+    Torso->SetWorldLocationAndRotation(Origin,Facing);
+    if (Batter) Blade->SetWorldLocationAndRotation(F.Bat.Grip,F.Bat.Rotation());
+    for (int I=0; I<2; ++I)
+    {
+        const int J=I*6;
+        const double S = I ? 1. : -1.;
+        const double Cycle = S*cos(Phase)*Motion;
+        const auto Bone = [&](int Index,V A,V B,double Rest)
+        {
+            const V D = B-A;
+            Joints[J+Index]->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(D).ToQuat(),
+                (A+B)*.5,V(1,1,D.Size()/Rest)));
+        };
+        const V Shoulder = World(V(0,S*21,143));
+        V Hand;
+        if (Batter) Hand = F.Bat.Grip + F.Bat.Rotation().RotateVector(V(0,0,7*S*Side));
+        else if (S==Side && !Return)
+        {
+            // F.Hand is the ball centre inside the fingertips, ahead of the palm.
+            Hand = F.Hand - V(5.8,0,2.6);
+        }
+        else Hand = World(V(23-Cycle*36,S*26,109+20*Motion+Wind*(35-64*FMath::SmoothStep(-.22,.12,F.Age))));
+        const double Bend = Batter ? 1 : (S==Side ? 1-Wind : 1.);
+        const V Elbow = (Shoulder+Hand)*.5+Facing.RotateVector(V(-13,S*9,-10)*Bend);
+        Bone(0,Shoulder,Elbow,33);
+        Bone(1,Elbow,Hand,33);
+        Joints[J+2]->SetWorldLocationAndRotation(Hand,Facing);
+        const V Hip = World(V(0,S*11,92));
+        V Foot = Batter ? V(907-S*Side*(25+F.Foot),Side*27-S*10,8+5*sin(PI*Stroke)) :
+            World(V(Cycle*39-Wind*64,S*14,0));
+        if (!Batter) Foot.Z = 8+std::max(0.,S*sin(Phase))*Motion*34;
+        const V Knee = (Hip+Foot)*.5+Facing.RotateVector(V(9+(.6*std::max(0.,Foot.Z-8)),0,0));
+        Bone(3,Hip,Knee,44);
+        Bone(4,Foot,Knee,44);
+        Joints[J+5]->SetWorldLocationAndRotation(Foot,Facing);
+    }
 }

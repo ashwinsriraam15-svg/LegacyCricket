@@ -13,7 +13,12 @@ void AGroundHUD::DrawHUD()
         TActorIterator<ACricketGround> It(GetWorld());
         if (It) Ground = *It;
     }
-    if (!Canvas || !Ground.IsValid() || !Ground->Session) return;
+    if (!Canvas || !Ground.IsValid()) return;
+    if (!Ground->Session)
+    {
+        Ground->DrawLabHUD(*this,Canvas->SizeX,Canvas->SizeY);
+        return;
+    }
     const auto& S = *Ground->Session;
     const auto& B = S.Book;
     const auto& K = S.Card();

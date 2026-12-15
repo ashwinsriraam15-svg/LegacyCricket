@@ -36,7 +36,13 @@ The saved map contains ACricketGround and a player start. AGroundMode selects AG
 
 FSpectator wraps the scorebook and seeded provider. Prepare reserves a single decision to expose the next bowler. Advance commits exactly that decision and prepares the next lineup. Camera cuts, HUD drawing and pausing consume no randomness. Changes of ends rotate the field and camera by 180 degrees. At full time, the last participants remain visible. The event history provides recent tokens and the card supplies individual figures. No motion is inferred from the score.
 
-Mission 004 should separate public intent from adjudication. Generate a physical play from intent, supply timed samples to the presentation layer and commit its adjudicated FDecision once. Preserve deterministic fixtures and the statistical provider as a regression reference.
+## Physical laboratory
+
+L_FirstBall places AFirstBallGround, a venue subclass that takes the laboratory branch before FSpectator initialization. The statistical AI is never called here. The lab reuses the venue, game mode and camera actor. ADeliveryBall owns UBallFlightComponent, which holds the rendering-independent FDeliveryLab. FPlan carries bowling intent, player action profiles and surface properties. Fixed 1/480 s steps advance grip, release, observed response, relative blade sweep, bounce, rolling and post contact state. The integration uses centimetres and seconds directly. Only drag converts quantities through SI.
+
+FActionProfile binds permanent player ID, handedness, stride, trigger movement, lift and follow-through to the driver. AActionRig consumes sampled joints, hand and blade transforms. The procedural limbs are replaceable with skeletal retargeting and foot or hand IK. Future celebrations should consume resolved results separately. Grip and collision blade share one pose. Keep game state independent of mesh transforms, graphics settings and camera timing.
+
+Each attempt owns an isolated scorebook. Only supported outcomes may call Record and the successful commit latch prevents duplicate postings. Future fielding should extend the play area, continue integrating the same ball, resolve runner and boundary events and post once. Replay seeks into bounded current-trial samples without invoking the integrator, RNG or Record. See [Mission 004](Mission004.md).
 
 ## Proposed composition
 

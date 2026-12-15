@@ -30,6 +30,8 @@ Keep verified LPL history separate from simulated competitions. Show an unavaila
 
 ## First playable acceptance
 
+Mission 004 introduces a separate L_FirstBall delivery lab. Watch a procedural run-up, release and batter response, compare surface presets or review the sampled path in slow motion. No spectator input selects a shot or steers a delivery. The full T20 in L_CricketGround remains statistical. Only promote physical play into matches after fielding, running, umpiring and boundary decisions can complete the scoring contract.
+
 Mission 003 presents the fictional Harbour Kites and Ember Owls in a runtime stadium. The spectator controls time and seven views. The ribbon labels statistical simulation. Player positions change at event boundaries. Bowling actions, ball flight, live tactical intervention and replay cinematics remain future work.
 
 Two AI teams must finish unaided, explain every score change, replay identically from recorded inputs and accept a legal between-ball tactical change. A second run with unchanged commands and a different camera must yield the same scorecard. The camera comparison remains a future acceptance test.

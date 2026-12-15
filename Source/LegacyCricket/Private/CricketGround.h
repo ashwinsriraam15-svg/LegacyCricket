@@ -75,6 +75,8 @@ public:
     void Refresh();
     void Schedule();
     void BuildVenue();
+    virtual bool StartLaboratory() { return false; }
+    void DrawLabHUD(AGroundHUD& Overlay, int Width, int Height);
     void BuildPlayers();
     void CheckScene();
     int Seed = 0;

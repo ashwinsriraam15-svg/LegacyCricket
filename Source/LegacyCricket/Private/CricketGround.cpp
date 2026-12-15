@@ -27,6 +27,7 @@ void ACricketGround::BeginPlay()
     Lens->GetCameraComponent()->bConstrainAspectRatio = false;
     PC->SetViewTarget(Lens);
     BuildVenue();
+    if (StartLaboratory()) return;
     Seed = FMath::RandRange(1,100000);
     const bool Inspect = FParse::Param(FCommandLine::Get(),TEXT("GroundCheck"));
     if (Inspect) Seed = 0;
