@@ -39,10 +39,14 @@ struct FTeam
     CRICKETSIMULATION_API const FProfile* Find(int Player) const;
 };
 
+enum class ECode { Original=1, October2026=2 };
 struct FFixture
 {
     static constexpr int RulesVersion = 1;
     static constexpr int ModelVersion = 1;
+    ECode Code = ECode::Original;
+    bool FreeHits = true;
+    int TossWinner = 0;
     int MatchId = 0;
     unsigned Seed = 1;
     EPitch Pitch = EPitch::Balanced;
@@ -102,6 +106,10 @@ struct FDecision
     EShotPlan Shot = EShotPlan::Rotate;
     EDeliveryPlan Plan = EDeliveryPlan::Stock;
     int Risk = 0;
+    // A throw to the wicket carries the running entitlement at release.
+    bool Overthrow = false, CrossAtThrow = false;
+    int CompletedAtThrow = 0;
+    int FieldPlan = 0;
     bool operator==(const FDecision&) const = default;
 };
 

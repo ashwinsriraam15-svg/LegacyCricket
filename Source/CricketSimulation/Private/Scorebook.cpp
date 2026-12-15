@@ -12,7 +12,7 @@ const FProfile* FTeam::Find(int Player) const
 
 bool FFixture::Valid() const
 {
-    if (MatchId <= 0 || Teams[0].Id == Teams[1].Id || Overs < 1 || Overs > 20 ||
+    if ((Code!=ECode::Original && Code!=ECode::October2026) || MatchId <= 0 || Teams[0].Id == Teams[1].Id || Overs < 1 || Overs > 20 ||
         Quota < 1 || Quota > 4 || Pitch < EPitch::Balanced || Pitch > EPitch::Turning) return false;
     std::set<int> Registered;
     for (const auto& T : Teams)
@@ -100,16 +100,24 @@ bool FScorebook::Record(FDecision D)
     auto& Ball = D.Ball;
     const bool Legal = Ball.Call == ECall::Legal;
     const int Penalty = !Legal;
-    if (Ball.Runs < 0 || Ball.Runs > 6 || Ball.Call < ECall::Legal || Ball.Call > ECall::NoBall ||
+    if (D.Overthrow)
+    {
+        if (Rules.Code!=ECode::October2026 || !D.Boundary || D.CompletedAtThrow<0 ||
+            D.CompletedAtThrow>4 || Ball.Runs!=4+D.CompletedAtThrow+int(D.CrossAtThrow) ||
+            Ball.Wicket!=EDismissal::None) return false;
+    }
+    else if (D.CompletedAtThrow || D.CrossAtThrow) return false;
+    if (Ball.Runs < 0 || (!D.Overthrow && Ball.Runs > 6) || Ball.Call < ECall::Legal || Ball.Call > ECall::NoBall ||
         Ball.Credit < ECredit::Bat || Ball.Credit > ECredit::LegBye ||
-        Ball.Wicket < EDismissal::None || Ball.Wicket > EDismissal::RunOutPartner) return false;
-    if (D.Boundary && (Ball.Wicket != EDismissal::None || (Ball.Runs != 4 &&
+        Ball.Wicket < EDismissal::None || Ball.Wicket > EDismissal::HitWicket) return false;
+    if (D.Boundary && !D.Overthrow && (Ball.Wicket != EDismissal::None || (Ball.Runs != 4 &&
         !(Ball.Runs == 6 && Ball.Credit == ECredit::Bat && Ball.Call != ECall::Wide)))) return false;
     if (I && Penalty && Before.Total() == State.First().Total())
     {
         Ball = {Ball.Call};
         D.Fielder = 0;
-        D.Boundary = false;
+        D.Boundary = D.Overthrow = D.CrossAtThrow = false;
+        D.CompletedAtThrow=0;
     }
     if (I && !D.Boundary && Before.Total() + Ball.Runs + Penalty > Target()) return false;
 
@@ -134,7 +142,7 @@ bool FScorebook::Record(FDecision D)
     const int Dismissed = Out ? (W == EDismissal::RunOutPartner ? B : A) : 0;
     const int Seq = static_cast<int>(Events.size()) + 1;
     Events.push_back({Rules.MatchId,I+1,Seq,Before.LegalBalls+1,A,B,C.FreeHit,D,
-        Runs,Wide,NB,Bye,Leg,Dismissed,S,State.Phase()});
+        Runs,Wide,NB,Bye,Leg,Dismissed,S,State.Phase(),int(Rules.Code)});
 
     if (D.Promote) std::rotate(Next, Pick, Pick+1);
     if (C.Stands.empty()) C.Stands.push_back({A,B});
@@ -145,8 +153,8 @@ bool FScorebook::Record(FDecision D)
     Batter.Batted = C.Bat.at(B).Batted = true;
     Batter.Runs += Runs;
     Batter.Balls += !Wide;
-    Batter.Fours += D.Boundary && Runs == 4;
-    Batter.Sixes += D.Boundary && Runs == 6;
+    Batter.Fours += D.Boundary && !D.Overthrow && Runs == 4;
+    Batter.Sixes += D.Boundary && !D.Overthrow && Runs == 6;
 
     auto& Bowler = C.Bowl.at(D.Bowler);
     Bowler.Balls += Legal;
@@ -155,7 +163,7 @@ bool FScorebook::Record(FDecision D)
     Bowler.Runs += Runs + Wide + NB;
     C.OverRuns += Runs + Wide + NB;
     C.Current = D.Bowler;
-    C.FreeHit = NB || (C.FreeHit && !Legal);
+    C.FreeHit = Rules.FreeHits && (NB || (C.FreeHit && !Legal));
     if (Legal && !S.BallsInOver())
     {
         Bowler.Maidens += C.OverRuns == 0;

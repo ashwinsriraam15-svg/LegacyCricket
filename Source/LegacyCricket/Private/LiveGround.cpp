@@ -4,6 +4,7 @@
 #include "Components/TextRenderComponent.h"
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
 #include "HAL/PlatformMemory.h"
@@ -21,6 +22,7 @@ ALiveGround::ALiveGround()
 
 bool ALiveGround::StartLaboratory()
 {
+    Full=IsA<AFullMatchGround>();
     Orb=GetWorld()->SpawnActor<ADeliveryBall>();
     Orb->BuildShell();
     for (int J=0; J<26; ++J)
@@ -31,22 +33,34 @@ bool ALiveGround::StartLaboratory()
     }
     EnableInput(GetWorld()->GetFirstPlayerController());
     const FKey Keys[]={EKeys::One,EKeys::Two,EKeys::Three,EKeys::Four,EKeys::Five,EKeys::Six,EKeys::Seven,
-        EKeys::C,EKeys::SpaceBar,EKeys::Right,EKeys::V,EKeys::R,EKeys::Up,EKeys::Down,EKeys::B,EKeys::M,EKeys::F};
+        EKeys::C,EKeys::SpaceBar,EKeys::Right,EKeys::V,EKeys::R,EKeys::Up,EKeys::Down,EKeys::B,EKeys::M,EKeys::F,EKeys::Tab};
     for (int I=0; I<UE_ARRAY_COUNT(Keys); ++I)
     {
         FInputKeyBinding Binding(FInputChord(Keys[I]),IE_Pressed);
         Binding.KeyDelegate.GetDelegateForManualSet().BindWeakLambda(this,[this,I](){Control(I);});
         InputComponent->KeyBindings.Add(MoveTemp(Binding));
     }
-    Film=FParse::Param(FCommandLine::Get(),TEXT("LiveFilm"));
-    Profile=FParse::Param(FCommandLine::Get(),TEXT("LiveProfile"));
-    IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir()/TEXT("LiveBall/Frames")),true);
+    Film=FParse::Param(FCommandLine::Get(),Full ? TEXT("FullFilm") : TEXT("LiveFilm"));
+    Profile=FParse::Param(FCommandLine::Get(),Full ? TEXT("FullProfile") : TEXT("LiveProfile"));
+    IFileManager::Get().MakeDirectory(*(FPaths::ProjectSavedDir()/(Full ? TEXT("FullMatch/Frames") : TEXT("LiveBall/Frames"))),true);
     auto& Post=Lens->GetCameraComponent()->PostProcessSettings;
     Post.bOverride_MotionBlurAmount=true;
     Post.MotionBlurAmount=0;
     Post.bOverride_AutoExposureBias=true;
     Post.AutoExposureBias=-.45f;
-    Seed=19;
+    Seed=Full ? 1 : 19;
+    if (Full)
+    {
+        FParse::Value(FCommandLine::Get(),TEXT("MatchOvers="),Overs);
+        Overs=FMath::Clamp(Overs,1,20);
+        int Actors=0,Components=0;
+        for (TActorIterator<AActor> It(GetWorld()); It; ++It)
+        {
+            ++Actors;
+            Components+=It->GetComponents().Num();
+        }
+        UE_LOG(LogTemp,Display,TEXT("FULL_POOL actors=%d components=%d rigs=%d"),Actors,Components,Pool.Num());
+    }
     FParse::Value(FCommandLine::Get(),TEXT("LiveSeed="),Seed);
     Seed=FMath::Clamp(Seed,1,100000);
     StartTime=FPlatformTime::Seconds();
@@ -66,22 +80,27 @@ void ALiveGround::Control(int Key)
         Settings.Straight=StraightRadius;
         Settings.Square=SquareRadius;
         Settings.Surface=(Seed-1)%3;
-        Book=FScorebook(LiveFixture(Seed));
+        Settings.Full=Full;
+        CardVisible=false;
+        Ledger=TEXT("event,innings,striker,partner,bowler,call,runs,wicket,out,total,wickets,balls\n");
+        Book=FScorebook(Full ? FullFixture(Seed,Overs) : LiveFixture(Seed));
         BeginBall();
         return;
     }
     if (!Ready) return;
+    if (Key==17) { CardVisible=!CardVisible; return; }
     if (Key<8) { Angle=Key==7 ? (Angle+1)%7 : Key; Present(); }
     if (!Error.IsEmpty() && (Key==8 || Key==9)) return;
     if (Key==8) { Paused=!Paused; One=false; }
     if (Key==9 && !Watching) { One=true; Paused=false; }
     if (Key==10)
     {
+        CardVisible=false;
         if (!Watching) { ResumeAt=Cursor; Restore=Paused; Cursor=0; Watching=true; Paused=false; }
         else { Cursor=ResumeAt; Watching=false; Paused=Restore; }
         Present();
     }
-    if (Key==12 || Key==13) Speed=FMath::Clamp(Speed*(Key==12 ? 2 : .5),.25,4.);
+    if (Key==12 || Key==13) Speed=FMath::Clamp(Speed*(Key==12 ? 2 : .5),.25,Full ? 32. : 4.);
     if (Key<14 || Watching || !Book.Live()) return;
     const int Side=Book.Side();
     const auto& Card=Book.Card(Side);
@@ -100,6 +119,12 @@ void ALiveGround::Control(int Key)
     }
     if (Key==16)
     {
+        if (Full)
+        {
+            Settings.Defensive=!Settings.Defensive;
+            Notice=Settings.Defensive ? TEXT("Protect depth / next legal setup") : TEXT("Captain controls field");
+            return;
+        }
         Settings.Position=Settings.Position<0 ? 4 : -1;
         Settings.Placement=Vec(-3450,-3050,0);
     }
@@ -127,10 +152,26 @@ void ALiveGround::BeginBall()
     }
     Ready=Play.Prepare(Book,Settings);
     if (!Ready) { Error=TEXT("Invalid setup / R to reset"); Paused=true; return; }
+    RecordIndex=int(Book.History().size())+1;
+    IncludeShot=!Full || RecordIndex<=2;
+    if (Full && Film)
+    {
+        // Select highlights only after simulation, never inject a delivery decision.
+        const auto& D=Play.Result().Decision;
+        const auto& Prior=Book.History();
+        const bool Transition=!Prior.empty() && Prior.back().Innings!=Side+1;
+        const bool Change=!Prior.empty() && Prior.back().Decision.Bowler!=D.Bowler && !Transition;
+        auto Seen=[&](auto Test){return std::any_of(Prior.begin(),Prior.end(),Test);};
+        IncludeShot|=Transition || (Change && !Seen([&](const auto& E){return E.Decision.Bowler!=Prior.front().Decision.Bowler;})) ||
+            (D.Ball.Wicket!=EDismissal::None && !Seen([](const auto& E){return E.Out!=0;})) ||
+            (D.Boundary && !Seen([](const auto& E){return E.Decision.Boundary;})) ||
+            (D.Ball.Runs==1 && Play.Result().Throws && !Seen([](const auto& E){return E.Decision.Ball.Runs==1;}));
+        if (IncludeShot) UE_LOG(LogTemp,Display,TEXT("FULL_CLIP event=%d frame=%d bowler=%d side=%d"),RecordIndex,FrameNumber,D.Bowler,Side);
+    }
     for (int I=0; I<26; ++I)
     {
-        Pool[I]->SetActorHiddenInGame(I/13!=Side);
-        if (I/13!=Side) continue;
+        Pool[I]->SetActorHiddenInGame(I/13!=Book.Fixture().Teams[Side].Id-1);
+        if (I/13!=Book.Fixture().Teams[Side].Id-1) continue;
         const int J=I%13;
         Pool[I]->Badge->SetText(FText::AsNumber((J<11 ? Play.Agent(J).Id : Play.Batter(J-11))%100));
     }
@@ -146,15 +187,15 @@ void ALiveGround::Measure(double Now)
     if (PreviousTime==0) InitialMemory=FPlatformMemory::GetStats().UsedPhysical;
     else if (Capture==0) Times.Add(1000*(Now-PreviousTime));
     PreviousTime=Now;
-    if (Now-StartTime<45 && !Paused) return;
+    if (Now-StartTime<(Full ? 75 : 45) && !Paused) return;
     if (!Capture)
     {
         UE_LOG(LogTemp,Display,TEXT("LIVE_PROFILE frames=%d entries=%d rss0=%llu rss1=%llu"),Times.Num(),
             int(Book.History().size()),InitialMemory,FPlatformMemory::GetStats().UsedPhysical);
         FString Rows=TEXT("ms\n");
         for (double T : Times) Rows+=FString::Printf(TEXT("%.5f\n"),T);
-        FFileHelper::SaveStringToFile(Rows,*(FPaths::ProjectSavedDir()/TEXT("LiveBall/Times.csv")));
-        FScreenshotRequest::RequestScreenshot(TEXT("LiveProfile.png"),true,false);
+        FFileHelper::SaveStringToFile(Rows,*(FPaths::ProjectSavedDir()/(Full ? TEXT("FullMatch/Times.csv") : TEXT("LiveBall/Times.csv"))));
+        FScreenshotRequest::RequestScreenshot(Full ? TEXT("FullProfile.png") : TEXT("LiveProfile.png"),true,false);
         ++Capture;
     }
     else if (!FScreenshotRequest::IsScreenshotRequested()) FPlatformMisc::RequestExit(false);
@@ -166,8 +207,13 @@ void ALiveGround::Tick(float Seconds)
     const double Now=FPlatformTime::Seconds();
     if (Profile) Measure(Now);
     if (Film && (Now-StartTime<3 || FScreenshotRequest::IsScreenshotRequested())) return;
-    if (Film && (Paused || (Book.Match().First().LegalBalls>=6 && Cursor>=DeadAt+1.35)))
+    if (Film && (Paused || (!Full && Book.Match().First().LegalBalls>=6 && Cursor>=DeadAt+1.35)))
     {
+        if (Full)
+        {
+            FFileHelper::SaveStringToFile(Ledger,*(FPaths::ProjectSavedDir()/TEXT("FullMatch/Rendered.csv")));
+            UE_LOG(LogTemp,Display,TEXT("FULL_END events=%d phase=%d"),int(Book.History().size()),int(Book.Match().Phase()));
+        }
         UE_LOG(LogTemp,Display,TEXT("LIVE_FILM frames=%d entries=%d"),FrameNumber,int(Book.History().size()));
         FPlatformMisc::RequestExit(false);
         return;
@@ -180,7 +226,17 @@ void ALiveGround::Tick(float Seconds)
     }
     else if (Cursor>=Play.Duration())
     {
-        if (!Book.Live()) { Paused=true; One=false; return; }
+        if (!Book.Live())
+        {
+            if (Full && Film && PreviousStage++<int(EPlay::Dead)+48)
+            {
+                CardVisible=true;
+                FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/
+                    FString::Printf(TEXT("FullMatch/Frames/Ball%04d.png"),FrameNumber++)),true,false);
+                return;
+            }
+            Paused=true; One=false; CardVisible=Full; return;
+        }
         BeginBall();
         if (!Ready) return;
     }
@@ -190,8 +246,8 @@ void ALiveGround::Tick(float Seconds)
         const bool Reset=Cursor>DeadAt+1.4;
         const double Step=Film ? (Reset ? .5 : Since<-.85 ? .115 : Since<.22 ? .022 : .081) :
             Seconds*(Reset ? 5 : 1)*(Profile ? 3 : Speed);
-        Cursor=FMath::Min(Play.Duration(),Cursor+Step);
-        if (Film && Since<0 && Cursor>Play.Contact().Time) Cursor=Play.Contact().Time;
+        Cursor=Film && !IncludeShot ? Play.Duration() : FMath::Min(Play.Duration(),Cursor+Step);
+        if (Film && IncludeShot && Since<0 && Cursor>Play.Contact().Time) Cursor=Play.Contact().Time;
         if ((Cursor>=Play.Duration() || Cursor>=DeadAt-1.e-6) && !Play.Posted())
         {
             if (!Play.Commit(Book))
@@ -205,12 +261,21 @@ void ALiveGround::Tick(float Seconds)
             {
                 UE_LOG(LogTemp,Display,TEXT("LIVE_POST frame=%d event=%d runs=%d wicket=%d"),FrameNumber,
                     int(Book.History().size()),Book.History().back().Decision.Ball.Runs,int(Book.History().back().Decision.Ball.Wicket));
+                if (Full)
+                {
+                    const auto& E=Book.History().back();
+                    const auto& D=E.Decision;
+                    Ledger+=FString::Printf(TEXT("%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d\n"),E.Sequence,E.Innings,
+                        E.Striker,E.Partner,D.Bowler,int(D.Ball.Call),D.Ball.Runs,int(D.Ball.Wicket),E.Out,
+                        int(E.After.Total()),E.After.Wickets,E.After.LegalBalls);
+                    if (!Book.Live() && Film) { IncludeShot=true; PreviousStage=int(EPlay::Dead); }
+                }
                 if (One) { Paused=true; One=false; }
             }
         }
     }
     Present();
-    if (Film)
+    if (Film && IncludeShot)
     {
         const auto& F=Play.At(Cursor);
         if (int(F.Play)!=PreviousStage)
@@ -219,7 +284,7 @@ void ALiveGround::Tick(float Seconds)
             UE_LOG(LogTemp,Display,TEXT("LIVE_STAGE frame=%d stage=%d runner=%d"),FrameNumber,PreviousStage,int(F.Pair.Going));
         }
         FScreenshotRequest::RequestScreenshot(FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir()/
-            FString::Printf(TEXT("LiveBall/Frames/Ball%04d.png"),FrameNumber++)),true,false);
+            FString::Printf(TEXT("%s/Frames/Ball%04d.png"),Full ? TEXT("FullMatch") : TEXT("LiveBall"),FrameNumber++)),true,false);
     }
 }
 
@@ -231,30 +296,21 @@ void ALiveGround::Present()
     const auto S=Lab.FollowThrough(Cursor);
     const Vec Ball=std::abs(Cursor-Play.Contact().Time)<.00001 ? Play.Contact().Ball.P : F.Ball.P;
     const double After=Cursor-Play.Contact().Time;
-    const int Base=Play.Innings()*13;
+    const int Base=(Book.Fixture().Teams[Play.Innings()].Id-1)*13;
     Orb->SetActorLocationAndRotation(Ball,FRotationMatrix::MakeFromZ(F.Ball.Seam).Rotator());
     for (int I=0; I<11; ++I)
     {
         AActionRig* Rig=Pool[Base+I];
-        if (I==0 && After<0) Rig->Animate(S,Lab.Plan(),false);
-        else
-        {
-            const Vec Diff=F.Position[I]-Before.Position[I];
-            Rig->FieldPose(F.Position[I],Diff.Size()>14 ? Diff : F.Direction[I],
-                Diff.Size()*20,Cursor,Ball,F.Held==I,F.Celebrate && Cursor<DeadAt+.9);
-        }
+        const Vec Diff=F.Position[I]-Before.Position[I];
+        Rig->ApplyMotion({Lab.Plan(),S,F,F.Position[I],Diff.Size()>14 ? Diff : F.Direction[I],
+            Diff.Size()*20,Cursor,Lab.ReleaseAt(),0.,Play.Agent(I).Id,I,I==0 && After<0,F.Celebrate && Cursor<DeadAt+.9});
     }
     for (int I=0; I<2; ++I)
     {
-        AActionRig* Rig=Pool[Base+11+I];
-        if (!I && After<.23) Rig->Animate(S,Lab.Plan(),true);
-        else
-        {
-            const double V=F.Pair.Velocity[I];
-            const double X=F.Pair.X[I];
-            const int Side=Lab.Plan().Batting.Left ? -1 : 1;
-            Rig->FieldPose(Vec(X,(I ? -91 : 47)*Side,0),Vec(V ? V : -X,0,0),std::abs(V),Cursor,Ball,false,false);
-        }
+        const double V=F.Pair.Velocity[I],X=F.Pair.X[I];
+        const int Side=Lab.Plan().Batting.Left ? -1 : 1;
+        Pool[Base+11+I]->ApplyMotion({Lab.Plan(),S,F,Vec(X,(I ? -91 : 47)*Side,0),Vec(V ? V : -X,0,0),
+            std::abs(V),Cursor,Lab.ReleaseAt(),F.Pair.Reach(I,F.Pair.Destination(I)),Play.Batter(I),11+I,!I && After<.23,false});
     }
     for (int I=0; I<2; ++I)
         WicketAnchors[I]->SetRelativeRotation(FRotator(F.Celebrate && F.Target==(I ? 1 : -1) &&
@@ -322,6 +378,7 @@ void ALiveGround::Present()
 
 void ALiveGround::DrawLabHUD(AGroundHUD& H,int Width,int Height)
 {
+    if (CardVisible) { DrawCard(H,Width,Height); return; }
     const float Scale=FMath::Min(Width/1440.f,Height/790.f);
     const float X=(Width-1440*Scale)*.5f,Y=Height/Scale-128;
     const FLinearColor Navy(.004f,.012f,.034f,.97f), Mint(.24f,1,.69f), Grey(.6f,.78f,.94f),Gold(1,.68f,.16f);
@@ -351,19 +408,26 @@ void ALiveGround::DrawLabHUD(AGroundHUD& H,int Width,int Height)
     }
     const TCHAR* Stage[]={TEXT("Delivery"),TEXT("In play"),TEXT("Gather"),TEXT("Throw"),TEXT("Control"),TEXT("Dead ball"),TEXT("Review")};
     const TCHAR* Shot[]={TEXT("Reading"),TEXT("Block"),TEXT("Drive"),TEXT("Leave"),TEXT("Cover drive"),TEXT("On-drive"),TEXT("Loft")};
-    const TCHAR* Wicket[]={TEXT(""),TEXT("BOWLED"),TEXT("CAUGHT"),TEXT("LBW"),TEXT("STUMPED"),TEXT("RUN OUT"),TEXT("RUN OUT")};
+    if (Full)
+    {
+        const auto& D=Play.Result().Decision;
+        Box(34,78,369,34,Navy);
+        Text(52,82,FString::Printf(TEXT("Toss  %s   /   %s"),Book.Fixture().TossWinner==1 ? TEXT("Kites") : TEXT("Owls"),
+            D.FieldPlan ? TEXT("Protect depth") : TEXT("Attacking field")),1.16f,Grey);
+    }
+    const TCHAR* Wicket[]={TEXT(""),TEXT("BOWLED"),TEXT("CAUGHT"),TEXT("LBW"),TEXT("STUMPED"),TEXT("RUN OUT"),TEXT("RUN OUT"),TEXT("HIT WICKET")};
     Box(34,26,369,50,Navy);
     Box(34,26,6,50,Mint);
-    Text(54,36,TEXT("LEGACY    /    LIVE BALL"),1.47f);
+    Text(54,36,Full ? TEXT("LEGACY    /    T20") : TEXT("LEGACY    /    LIVE BALL"),1.47f);
     Text(311,37,FString::Printf(TEXT("CAM %d"),Angle+1),1.25f,Mint);
     Box(1050,26,356,50,Navy);
     Text(1068,36,Watching ? TEXT("REPLAY") : Paused ? TEXT("PAUSED") :
-        FString::Printf(TEXT("%.2gx   /   %s"),Speed,Stage[int(F.Play)]),1.35f,Mint);
+        FString::Printf(TEXT("%.2gx   /   %s"),Profile ? 3. : Speed,Stage[int(F.Play)]),1.35f,Mint);
     Text(1270,37,S.Age<0 ? TEXT("RUN UP") : FString::Printf(TEXT("%.0f km/h"),Physical::Kmh(Play.Delivery().ReleaseVelocity().Size())),1.22f);
     Box(34,Y,1372,108,Navy);
     Box(34,Y,1372,3,Mint);
-    Box(34,Y+3,287,66,Side ? FLinearColor(.61f,.019f,.07f) : FLinearColor(.015f,.14f,.58f));
-    Text(50,Y+8,Side ? TEXT("EMBER OWLS") : TEXT("HARBOUR KITES"),1.43f);
+    Box(34,Y+3,287,66,T[Side].Id==2 ? FLinearColor(.61f,.019f,.07f) : FLinearColor(.015f,.14f,.58f));
+    Text(50,Y+8,T[Side].Id==2 ? TEXT("EMBER OWLS") : TEXT("HARBOUR KITES"),1.43f);
     Text(50,Y+37,FString::Printf(TEXT("INN  %d    /    %d.%d  OV"),Side+1,Score.Overs(),Score.BallsInOver()),1.29f);
     Text(214,Y+16,FString::Printf(TEXT("%d/%d"),int(Score.Total()),Score.Wickets),1.9f);
     Text(345,Y+8,FString::Printf(TEXT("%s   to   %s"),UTF8_TO_TCHAR(T[1-Side].Find(Play.Agent(0).Id)->Name.c_str()),
@@ -371,22 +435,22 @@ void ALiveGround::DrawLabHUD(AGroundHUD& H,int Width,int Height)
     Text(345,Y+38,FString::Printf(TEXT("%s    /    %s"),Shot[int(S.Response)],Cursor<Play.Contact().Time ?
         TEXT("Tracking") : S.Hit ? TEXT("Contact") : TEXT("Passed")),1.16f,Grey);
     Text(694,Y+9,Side ? FString::Printf(TEXT("Target   %d"),int(Book.Match().First().Total()+1)) :
-        TEXT("3 overs per side"),1.29f);
+        FString::Printf(TEXT("%d overs per side"),Book.Fixture().Overs),1.29f);
     Text(694,Y+39,Play.Result().FreeHit ? TEXT("FREE HIT") : FString::Printf(TEXT("Event   %d"),int(Book.History().size())),1.15f,Gold);
     FString Status=F.Pair.Going ? (F.Pair.Back ? TEXT("Back!") : TEXT("Running")) : Stage[int(F.Play)];
     if (Play.Posted() && F.Play==EPlay::Dead)
     {
         const auto& D=Book.History().back().Decision;
         Status=D.Ball.Wicket!=EDismissal::None ? Wicket[int(D.Ball.Wicket)] :
-            D.Boundary ? (D.Ball.Runs==6 ? TEXT("SIX") : TEXT("FOUR")) :
+            D.Overthrow ? FString::Printf(TEXT("%d   OVERTHROW"),D.Ball.Runs) : D.Boundary ? (D.Ball.Runs==6 ? TEXT("SIX") : TEXT("FOUR")) :
             D.Ball.Runs ? FString::FromInt(D.Ball.Runs)+TEXT(" run(s)") : D.Ball.Call==ECall::Legal ? TEXT("Dot ball") : TEXT("");
         if (D.Ball.Call!=ECall::Legal) Status+=D.Ball.Call==ECall::Wide ? TEXT("  + Wide") : TEXT("  + No ball");
         if (D.Ball.Credit!=ECredit::Bat) Status+=D.Ball.Credit==ECredit::Bye ? TEXT("  Bye") : TEXT("  Leg bye");
         if (!Book.Live()) Status+=Book.Match().Phase()==EPhase::Tie ? TEXT("   /   Tie") :
-            Book.Match().Phase()==EPhase::Defended ? TEXT("   /   Kites win") : TEXT("   /   Owls win");
+            T[Book.Match().Phase()==EPhase::Defended ? 0 : 1].Id==1 ? TEXT("   /   Kites win") : TEXT("   /   Owls win");
     }
     Text(913,Y+7,Error.IsEmpty() ? Status : Error,1.43f,Gold);
     Text(913,Y+39,Notice.IsEmpty() ? FString::Printf(TEXT("Lead  %02d     Backup  %02d     Runs made  %d"),
         F.Primary<0 ? 0 : Play.Agent(F.Primary).Id%100,F.Backup<0 ? 0 : Play.Agent(F.Backup).Id%100,F.Pair.Runs) : Notice,1.16f,Grey);
-    Text(52,Y+76,TEXT("SPACE   Pause     RIGHT   One ball     C / 1-7   View     V   Replay     UP / DOWN   Speed     R   Restart        B   Bowler     M   Order     F   Field"),1.16f,Grey);
+    Text(52,Y+76,TEXT("SPACE   Pause     RIGHT   One ball     C / 1-7   View     V   Replay     UP / DOWN   Speed     R   Restart        B   Bowler     M   Order     F   Field     TAB   Card"),1.10f,Grey);
 }

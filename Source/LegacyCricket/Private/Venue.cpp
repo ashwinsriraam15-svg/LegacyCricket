@@ -281,6 +281,21 @@ void ACricketGround::BuildPlayers()
     }
 }
 
+void AActionRig::ApplyMotion(const FPlayerMotion& M)
+{
+    if (M.DeliveryPose) { Animate(M.Sample,M.Plan,M.Slot==11); return; }
+    FieldPose(M.Feet,M.Facing,M.Speed,M.Time,M.Field.Ball.P,M.Field.Held==M.Slot,M.Celebrate);
+    if (Blade && M.Extension>0)
+    {
+        const double Sign=M.Facing.X>0 ? 1 : -1;
+        const V Tip=M.Feet+V(Sign*M.Extension,29*Sign,2);
+        const V Grip=Blade->GetComponentLocation();
+        const V Axis=Grip-Tip;
+        Blade->SetWorldTransform(FTransform(FRotationMatrix::MakeFromZ(Axis).ToQuat(),Grip,V(1,1,Axis.Size()/85)));
+    }
+    else if (Blade) Blade->SetWorldScale3D(V(1));
+}
+
 void ACricketFigure::AssignRole(int Slot)
 {
     SetActorHiddenInGame(Slot < 0);

@@ -3,6 +3,7 @@
 #include "CricketGround.h"
 #include "Components/ActorComponent.h"
 #include "PhysicalDelivery.h"
+#include "PlayerMotion.h"
 #include "FirstBall.generated.h"
 
 UCLASS()
@@ -27,11 +28,12 @@ public:
 
 // Articulated proxy rig. World samples drive a fixed pool of segment transforms.
 UCLASS()
-class AActionRig : public AActor
+class AActionRig : public AActor, public IPlayerMotionSink
 {
     GENERATED_BODY()
 public:
     AActionRig();
+    void ApplyMotion(const FPlayerMotion& Frame) override;
     UPROPERTY() TObjectPtr<USceneComponent> Torso;
     UPROPERTY() TObjectPtr<USceneComponent> Blade;
     UPROPERTY() TArray<TObjectPtr<USceneComponent>> Joints;

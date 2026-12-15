@@ -52,7 +52,7 @@ bool FDeliveryLab::HitsWicket(Vec A,Vec B,double Radius)
 }
 
 bool FDeliveryLab::Strike(FBallState& B,Vec Old,const FBatPose& Before,const FBatPose& Bat,
-    const FBallSpec& Spec,EResponse Shot,EContact* Edge,bool Left)
+    const FBallSpec& Spec,EResponse Shot,EContact* Edge,bool Left,double Transfer)
 {
     if (Shot == EResponse::Waiting || Shot == EResponse::Leave) return false;
     // Relative sweep against the moving blade in bat coordinates.
@@ -98,7 +98,13 @@ bool FDeliveryLab::Strike(FBallState& B,Vec Old,const FBatPose& Before,const FBa
     const double Approach = Vec::DotProduct(B.V-SurfaceV,N);
     if (Approach>=0) return false;
     const double Rest = (Shot==EResponse::Block ? .12 : .56)*(1-.4*Unit(std::abs(Local.Z)/31));
-    B.V -= N*((1+Rest)*Approach);
+    B.V -= N*((1+Rest*Transfer)*Approach);
+    if (Transfer<1)
+    {
+        // Compliant grip absorbs energy along the face, especially on checked strokes.
+        const Vec Tangent=B.V-N*Vec::DotProduct(B.V,N);
+        B.V-=Tangent*((1-Transfer)*.37);
+    }
     B.P = Old+(B.P-Old)*Enter+B.V*((1-Enter)*Dt);
     B.Rolling = false;
     return true;
@@ -154,6 +160,7 @@ void FDeliveryLab::Reset(const FPlan& Input)
     Initial = Vec(Distance,(TargetY-OriginY)*Distance/(End+824),Rise).GetSafeNormal()*Speed;
     DecisionAt = .105 + (100-Config.Technique)*.0011;
     Offset = Face = Swing = 0;
+    if (Config.MatchPlay) DecisionAt+=(130-Config.Focus-Config.Matchup)*.00045;
     if (Config.LiveField) DecisionAt += .035 + Noise()*.025;
     Tape.clear();
     Tape.reserve(8000);
@@ -210,7 +217,8 @@ void FDeliveryLab::Respond(FSample& F)
         {
             // Estimate from one observed position and velocity, never from the later tape.
             const double Speed = Kmh(B.V.Size());
-            const double Uncertainty = (.30+(100-Config.Technique)*.012)*Speed/120;
+            const double ReadFactor=Config.MatchPlay ? std::clamp(1.33-.004*(Config.Focus+Config.Matchup),.62,1.28) : 1.;
+            const double Uncertainty = ReadFactor*(.30+(100-Config.Technique)*.012)*Speed/120;
             const double Intent = Config.Aggression+Config.Pressure;
             const double Side = Config.Batting.Left ? -1 : 1;
             const double Read = Aim*Side;
@@ -220,12 +228,47 @@ void FDeliveryLab::Respond(FSample& F)
             else if (Read<-12) F.Response = EResponse::Cover;
             else if (Read>12) F.Response = EResponse::OnDrive;
             else F.Response = EResponse::Drive;
-            Offset = Noise()*Uncertainty*12;
+            Offset = Noise()*Uncertainty*(Config.MatchPlay ? 8 : 12);
             Aim = std::clamp(Aim,-40.,40.) + Offset;
-            SwingAt += Noise()*(.012+.00045*(100-Config.Timing))*Speed/120;
+            SwingAt += Noise()*(.012+.00045*(100-Config.Timing))*Speed/120*(Config.MatchPlay ? .62 : 1);
             Face = Noise()*.16*Uncertainty + Side*(F.Response==EResponse::Cover ? .42 :
                 F.Response==EResponse::OnDrive ? -.35 : 0.);
             Swing = Noise()*Uncertainty*.13;
+            if (Config.MatchPlay)
+            {
+                // Correct part of the initial lateral estimate with the observed current line.
+                Aim+=(B.P.Y+B.V.Y*(845-B.P.X)/B.V.X-Aim)*(.0045*Config.Matchup+.32);
+                if (Config.SpinBowling)
+                {
+                    // Anticipate turn from the visible bowling arm, subject to reading skill.
+                    Aim+=(Config.Bowling.Left ? 1 : -1)*Config.Matchup*.115;
+                    SwingAt+=.032;
+                }
+                Face+=Config.GapYaw*Config.Technique*.01;
+                if (Intent<70 && Estimate>360 && Estimate<590 && std::abs(Read)<31)
+                    F.Response=EResponse::Drive;
+                if (F.Response==EResponse::Block && std::abs(Aim)<24)
+                    Face+=Side*.22;
+            }
+        }
+    }
+    if (Config.MatchPlay && F.Bounced && F.Response!=EResponse::Leave && !Tape.empty())
+    {
+        // A delayed second observation, with a bounded correction to the committed stroke.
+        const size_t Lag=size_t((.115-.00055*Config.Focus)/Dt);
+        if (Tape.size()>Lag)
+        {
+            const auto& Seen=Tape[Tape.size()-Lag];
+            if (Seen.Bounced && Seen.Ball.V.X>400)
+            {
+                const double Travel=(845-Seen.Ball.P.X)/Seen.Ball.V.X;
+                const double Track=Seen.Ball.P.Y+Seen.Ball.V.Y*Travel;
+                const double MaxShift=Dt*(120+1.9*Config.Matchup);
+                Aim+=std::clamp(Track-Aim,-MaxShift,MaxShift);
+                Aim=std::clamp(Aim,-53.,53.);
+                if (F.Age<SwingAt-.035)
+                    SwingAt+=std::clamp(Seen.Age+Travel-SwingAt,-Dt*.35,Dt*.35);
+            }
         }
     }
     const bool Drive = F.Response==EResponse::Drive || F.Response>=EResponse::Cover;
@@ -246,11 +289,25 @@ void FDeliveryLab::Respond(FSample& F)
         F.Bat.Grip.X += Offset*Move*.5;
         F.Bat.Grip.Z += Move*Offset*.55;
         F.Bat.Face = Face*Move;
+        if (Config.MatchPlay)
+        {
+            // Lower the toe for low bounce and against spin, staying above the pitch.
+            const double Dip=Config.SpinBowling ? 12 : 7;
+            F.Bat.Grip.Z-=Dip*Move*(1-Ease(T/.16));
+        }
         if (Drive)
         {
-            const double Arc = (.72+.006*Config.Power);
+            const double Arc=Config.MatchPlay ?
+                (F.Response==EResponse::Loft ? 1.08 : .60)+.004*Config.Power+.002*Config.Pressure :
+                (.72+.006*Config.Power);
             F.Bat.Angle = -Lift + (Lift+1.18)*Ease((T*Arc+.096)/.19)
                 + Move*(Swing+(F.Response==EResponse::Loft ? .28 : -.12));
+        }
+        if (Config.MatchPlay)
+        {
+            if (Drive && F.Response!=EResponse::Loft)
+                F.Bat.Angle-=(F.Response==EResponse::Drive ? .24 : .16)*Move;
+            F.Bat.Grip.Z=std::max(F.Bat.Grip.Z,Surface+85*cos(F.Bat.Angle)+3*std::abs(sin(F.Bat.Angle)));
         }
     }
     if (F.Response==EResponse::Leave)
@@ -326,7 +383,8 @@ void FDeliveryLab::Travel(FSample& F,const FSample& Prev)
     {
         F.Stage = EStage::Attempt;
         EContact Edge = EContact::None;
-        if (Strike(B,Old,Prev.Bat,F.Bat,S,F.Response,Config.LiveField ? &Edge : nullptr,Config.Batting.Left))
+        if (Strike(B,Old,Prev.Bat,F.Bat,S,F.Response,Config.LiveField ? &Edge : nullptr,Config.Batting.Left,
+            Config.MatchPlay ? (F.Response==EResponse::Loft ? 1. : .78) : 1))
         {
             F.Edge = Edge;
             F.Hit = true;

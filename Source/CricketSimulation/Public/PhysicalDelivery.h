@@ -89,7 +89,9 @@ struct FPlan
     FActionProfile Bowling, Batting;
     int Accuracy = 70, Technique = 70, Timing = 70, Aggression = 55;
     unsigned Seed = 1;
-    bool LiveField = false;
+    bool LiveField = false, MatchPlay = false, SpinBowling = false;
+    int Matchup=50, Focus=50;
+    double GapYaw=0;
     double Pressure = 0, FootError = 0;
     int Power = 50;
     CRICKETSIMULATION_API static FPlan From(const FProfile& Bowler,const FProfile& Batter,unsigned Trial);
@@ -112,7 +114,7 @@ public:
     Vec ReleaseVelocity() const { return Initial; }
     static bool HitsWicket(Vec A,Vec B,double Radius);
     static bool Strike(FBallState& Ball,Vec Old,const FBatPose& Before,const FBatPose& Bat,
-        const FBallSpec& Spec,EResponse Shot,EContact* Edge = nullptr,bool Left = false);
+        const FBallSpec& Spec,EResponse Shot,EContact* Edge = nullptr,bool Left = false,double Transfer=1);
 private:
     FPlan Config;
     std::vector<FSample> Tape;

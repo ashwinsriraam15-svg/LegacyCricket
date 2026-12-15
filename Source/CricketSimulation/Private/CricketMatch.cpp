@@ -21,6 +21,7 @@ static bool IsSupported(FDelivery Ball)
     case EDismissal::RunOutStriker:
     case EDismissal::RunOutPartner:
         return true;
+    case EDismissal::HitWicket:
     case EDismissal::Stumped:
         return Ball.Call != ECall::NoBall && Ball.Runs == 0;
     case EDismissal::Bowled:

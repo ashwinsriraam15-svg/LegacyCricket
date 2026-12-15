@@ -39,3 +39,7 @@ Two AI teams must finish unaided, explain every score change, replay identically
 ## Live Ball prototype
 
 L_LiveBall follows two fictional XIs for up to three overs each. The spectator watches a physical run-up, shot decision and field response. Provisional running progress stays separate from the official total. A review stops the fixture and identifies the missing rule. Replay covers the current delivery to the viewing point. Manager keys queue a bowling preference, promotion or field preset for the next applicable setup. Unattended play uses the captain's legal selection. See [Mission 005](Mission005.md) for controls and known limitations. L_CricketGround remains the statistical T20 and L_FirstBall the isolated delivery lab.
+
+## Complete match prototype
+
+L_FullMatch defaults to a seeded, unattended twenty-over league match between fictional XIs. Watch the toss outcome and current field intent, queue legal changes, accelerate or use Tab to inspect both cards. A tied regulation match stands as a tie in this league. The score comes from the physical recording. Cricsheet aggregates are offline comparison material only. Signature motion, new player assets and long-term manager careers remain separate milestones.

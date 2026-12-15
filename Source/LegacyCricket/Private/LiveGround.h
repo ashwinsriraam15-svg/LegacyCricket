@@ -18,6 +18,10 @@ private:
     Legacy::Cricket::FScorebook Book{Legacy::Cricket::LiveFixture(1)};
     Legacy::Cricket::Live::FLiveBall Play;
     Legacy::Cricket::Live::FLiveConfig Settings;
+    bool Full=false, CardVisible=false, IncludeShot=false;
+    int Overs=20, RecordIndex=0;
+    FString Ledger;
+    void DrawCard(AGroundHUD& H,int Width,int Height);
     bool Ready=false, Paused=false, One=false, Watching=false, Film=false, Profile=false, Restore=false;
     int Angle=0, FrameNumber=0, PendingBowler=0, PendingBatter=0, PreviousStage=-1;
     double Cursor=0, ResumeAt=0, Speed=1, StartTime=0, PreviousTime=0, DeadAt=0;
@@ -28,4 +32,10 @@ private:
     void Present();
     void Control(int Key);
     void Measure(double Now);
+};
+
+UCLASS()
+class AFullMatchGround : public ALiveGround
+{
+    GENERATED_BODY()
 };

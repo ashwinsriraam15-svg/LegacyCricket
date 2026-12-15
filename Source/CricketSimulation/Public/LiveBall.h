@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PhysicalDelivery.h"
+#include <algorithm>
 
 namespace Legacy::Cricket::Live
 {
@@ -27,6 +28,13 @@ struct FPair
     double X[2]{916,-924}, Velocity[2]{}, Pace[2]{680,680};
     int Runs = 0;
     double Wait = 0;
+    bool GroundBat=false;
+    double Reach(int I,int Sign) const
+    {
+        if (!GroundBat || !Going || Destination(I)!=Sign || Velocity[I]*Sign<=0) return 0;
+        return 55*std::clamp((Sign*X[I]-680.)/135.,0.,1.);
+    }
+    bool Safe(int I,int Sign) const { return X[I]*Sign+Reach(I,Sign)>Crease; }
     bool Going = false, Back = false, Declined = false;
     int Destination(int Index) const { return ((Index+Runs)%2 ? 1 : -1)*(Back ? -1 : 1); }
     bool Crossed() const { return (Runs%2 ? X[0]>X[1] : X[0]<X[1]); }
@@ -51,6 +59,7 @@ struct FLiveConfig
     int Bowler = 0, Promote = 0, Position = -1;
     Vec Placement{};
     int Surface = 0;
+    bool Full=false, Defensive=false;
     bool StandUpToMedium = false;
 };
 
@@ -59,6 +68,9 @@ struct FOutcome
     FDecision Decision{};
     int Attempts = 0, Drops = 0, Missed = 0, Pickups = 0, Throws = 0, KeeperTakes = 0, Overthrows = 0;
     bool FreeHit = false, Pad = false, StumpAttempt = false, Direct = false;
+    double ThrowTime=0, BoundaryTime=0;
+    int AtRelease=0, AtRope=0, ThrowId=0;
+    bool Crossed=false, Misfield=false;
     EReason Review = EReason::None;
 };
 
@@ -85,7 +97,12 @@ public:
     int Innings() const { return Inning; }
     double Duration() const { return Last().Time; }
     bool Posted() const { return Published; }
+    static bool LegalField(const std::array<Vec,11>& Places,bool Left,bool Powerplay);
+    static int Award(bool Throw,int Allowance,int Runs,bool Crossed)
+    { return Throw ? Allowance+Runs+int(Crossed) : std::max(Allowance,Runs+int(Crossed)); }
     static int Boundary(const FBallState& Ball,double Rx,double Ry,bool Bat,bool Grounded);
+    static bool LegBefore(ECall Call,bool FreeHit,double PitchY,double ImpactY,
+        bool Left,bool Played,bool ProjectedHit,bool BatFirst);
     static bool Eligible(ECall Call,bool FreeHit,EDismissal W);
     static bool BreakEnd(FDecision& Decision,const FPair& Runners,int Sign,int Fielder);
 private:
@@ -93,6 +110,7 @@ private:
     std::vector<FFieldFrame> Tape;
     std::array<FAgent,11> Field;
     FLiveConfig Ground;
+    ECode Code=ECode::Original;
     FOutcome Outcome;
     FFieldFrame F;
     int Batters[2]{}, Inning=0, Sequence=0, MatchId=0, Needed=0, Thrower=-1;

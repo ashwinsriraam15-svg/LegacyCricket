@@ -6,7 +6,7 @@
 namespace Legacy::Cricket
 {
 enum class ECall { Legal, Wide, NoBall };
-enum class EDismissal { None, Bowled, Caught, LBW, Stumped, RunOutStriker, RunOutPartner };
+enum class EDismissal { None, Bowled, Caught, LBW, Stumped, RunOutStriker, RunOutPartner, HitWicket };
 enum class EPhase { FirstInnings, Chase, Defended, Chased, Tie };
 
 enum class ECredit { Bat, Bye, LegBye };

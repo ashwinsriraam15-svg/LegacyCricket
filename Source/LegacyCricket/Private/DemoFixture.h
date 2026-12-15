@@ -57,6 +57,7 @@ inline FFixture Fiction(unsigned Seed = 1)
 inline FFixture LiveFixture(int Seed)
 {
     auto Setup=Fiction(Seed);
+    Setup.Code=ECode::October2026;
     Setup.Overs=3;
     Setup.Quota=1;
     for (auto& Team : Setup.Teams) for (auto& P : Team.Squad)
@@ -64,6 +65,32 @@ inline FFixture LiveFixture(int Seed)
         P.Catching=32+(P.Id*17+Seed)%61;
         P.Fielding=37+(P.Id*19+Seed)%56;
     }
+    return Setup;
+}
+
+inline FFixture FullFixture(int Seed,int Overs=20)
+{
+    auto Setup=LiveFixture(Seed);
+    Setup.Overs=Overs;
+    Setup.Quota=(Overs+4)/5;
+    // Select one of two pace options from the twelve, then toss before ordering innings.
+    unsigned State=unsigned(Seed)*2654435761U;
+    for (auto& Team : Setup.Teams)
+    {
+        for (auto& P : Team.Squad)
+        {
+            P.Concentration=48+(P.Id*7+Seed)%43;
+            P.Confidence=46+(P.Id*11+Seed)%40;
+            P.Pace=55+(P.Id*13+Seed)%39;
+            P.Accuracy=54+(P.Id*7+Seed)%37;
+        }
+        auto& Reserve=Team.Squad[11];
+        if (Reserve.Accuracy+Reserve.Pace>Team.Squad[10].Accuracy+Team.Squad[10].Pace)
+            Team.Order.back()=Team.Options.back()=Reserve.Id;
+    }
+    Setup.TossWinner=1+int(State>>31);
+    const bool BatFirst=(State & 0x10000)!=0;
+    if ((Setup.TossWinner==2)==BatFirst) std::swap(Setup.Teams[0],Setup.Teams[1]);
     return Setup;
 }
 }
