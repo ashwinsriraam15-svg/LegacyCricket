@@ -90,3 +90,9 @@ AFullMatchGround shares the live presentation controller. FullFixture selects el
 FLiveBall records release entitlement, subsequent grounding and award before publishing. A misfield uses ordinary boundary rules. Never infer crossing from final batter positions. FScorebook rejects mismatched overthrow arithmetic and replays versioned events transactionally. Headless CSVs are audit exports, without a CSV save-game loader.
 
 IPlayerMotionSink receives a frame-local FPlayerMotion with player ID, action plan, release and observation times, tracked feet, facing, reach extension, grip and ball state through the sample and field frame. Keep animation assets, rig proportions, sockets and IK in the presentation layer. Never retain references across Prepare. See [physical T20 evidence](Mission006.md).
+
+## Skeletal presentation
+
+[Mission 007](Mission007.md) adds AHumanGround and an optional -Humans path to AFullMatchGround. AAthlete implements the existing motion sink on pooled poseable skeletal meshes. The actor root follows the recording. Per-frame two-link solves place limbs around independently sampled targets. Bind rotations map imported axes into the pitch frame. The pose is converted back to parent space, then refreshed for skinning and socket measurements. The bat blade is a weighted part on Willow. The ball remains a separate simulation-driven actor.
+
+FPlayerAppearanceProfile is visual only. The authoritative FPlan supplies handedness, reach data and action timing. A new physical influence must enter simulation through a validated, versioned fixture or action model. Appearance, render LOD and view controls must stay outside the scorer. See [asset rights and reference workflow](HumanAssets.md).

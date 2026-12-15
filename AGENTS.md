@@ -30,7 +30,7 @@ $Report = Join-Path $PWD ("Saved\Tests-" + [guid]::NewGuid())
 if ($LASTEXITCODE) { throw "Editor failed" }
 $Results = Get-Content "$Report\index.json" -Raw | ConvertFrom-Json
 $Results.tests | Select-Object fullTestPath,state
-if ($Results.tests.Count -lt 21 -or ($Results.tests | Where-Object { $_.state -ne "Success" })) { throw "Incomplete or failed suite" }
+if ($Results.tests.Count -lt 23 -or ($Results.tests | Where-Object { $_.state -ne "Success" })) { throw "Incomplete or failed suite" }
 git diff --check
 git status --short
 ```
@@ -46,3 +46,5 @@ Read Docs/Mission004.md before changing physical play. Preserve L_FirstBall as a
 Read Docs/Mission005.md before changing live play. Preserve L_LiveBall and both earlier maps. Keep the fast provider out of FLiveBall. Verify physical continuity, match the recorded identities and publish through Commit once at dead ball. Stop and label unsupported events. Check Saved/LiveBall/Batch.csv and the unattended 100-match regression. Treat captures as local evidence. Benchmark independently of frame export.
 
 Read Docs/Mission006.md before changing full matches. Preserve L_FullMatch, the original fixture version and the archived Mission 005 inputs. Keep random draws explicitly sequenced. Use the October 2026 fixture code for new physical games. Reconcile the 11 historical simulation failures, all 100 physical seeds and the statistical suite. Include every failed seed. Record reference data origin and licence, and keep reference data out of player decisions. Preserve captured evidence before regenerating it. Keep skeletal animation downstream of movement and ball adjudication.
+
+Read Docs/Mission007.md and Docs/HumanAssets.md before changing athletes. Preserve L_HumanPlayer and the four previous maps. Keep the default L_FullMatch path available. Use the shared skeleton and confirm imported orientation, gear pivots, LODs and file rights. Run LegacyCricket.Human. before the full suite. Use unique -HumanRun tags for capture and timing runs. Preserve the baseline exports in Saved/Human/Baseline before regenerating test results. Compare the seed 1 rendered ledger and inspect close-up, side-on and field footage. Report sampling and alignment errors separately from match results.

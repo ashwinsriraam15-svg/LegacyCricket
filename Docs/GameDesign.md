@@ -43,3 +43,7 @@ L_LiveBall follows two fictional XIs for up to three overs each. The spectator w
 ## Complete match prototype
 
 L_FullMatch defaults to a seeded, unattended twenty-over league match between fictional XIs. Watch the toss outcome and current field intent, queue legal changes, accelerate or use Tab to inspect both cards. A tied regulation match stands as a tie in this league. The score comes from the physical recording. Cricsheet aggregates are offline comparison material only. Signature motion, new player assets and long-term manager careers remain separate milestones.
+
+## Human player prototype
+
+L_HumanPlayer presents fictional athletes in two team kits, including close-up spectator views and slow replay. All match actions remain autonomous. Equipment and animation follow the recorded shot or miss. Cosmetic variants imply no change in skill, era, age or career. The original proxy levels remain available for comparison. See [Mission 007](Mission007.md).

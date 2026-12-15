@@ -18,6 +18,12 @@ private:
     Legacy::Cricket::FScorebook Book{Legacy::Cricket::LiveFixture(1)};
     Legacy::Cricket::Live::FLiveBall Play;
     Legacy::Cricket::Live::FLiveConfig Settings;
+    bool Humans=false, DebugRig=false, Audit=false, Preview=false;
+    int HumanCount=13;
+    FString Output, Sync;
+    double PoseCost=0;
+    int PoseFrames=0;
+    void CheckPose(int Base);
     bool Full=false, CardVisible=false, IncludeShot=false;
     int Overs=20, RecordIndex=0;
     FString Ledger;
@@ -36,6 +42,12 @@ private:
 
 UCLASS()
 class AFullMatchGround : public ALiveGround
+{
+    GENERATED_BODY()
+};
+
+UCLASS()
+class AHumanGround : public AFullMatchGround
 {
     GENERATED_BODY()
 };

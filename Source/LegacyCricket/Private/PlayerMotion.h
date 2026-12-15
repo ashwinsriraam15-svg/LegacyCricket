@@ -11,6 +11,9 @@ struct FPlayerMotion
     double Speed, Time, ReleaseTime, Extension;
     int Player, Slot;
     bool DeliveryPose, Celebrate;
+    double SinceContact=-1, SinceThrow=-1;
+    FVector ThrowOrigin=FVector::ZeroVector;
+    bool Securing=false;
 };
 
 struct FPlayerBinding
